@@ -8,6 +8,9 @@ a short line of text and generate new detailed imagery using only text tokens.
 pip install llmimg
 ```
 
+[![CI](https://github.com/mukimovmuhammad/llmage/actions/workflows/ci.yml/badge.svg)](https://github.com/mukimovmuhammad/llmage/actions/workflows/ci.yml)
+[![Publish](https://github.com/mukimovmuhammad/llmage/actions/workflows/publish.yml/badge.svg)](https://github.com/mukimovmuhammad/llmage/actions/workflows/publish.yml)
+
 Requires Python 3.10+ and uses only **Pillow** + **NumPy**.
 
 ---
@@ -150,7 +153,7 @@ comma-separated one-line `.llmage` string. Invalid headers raise
 
 ## CLI
 
-Installed as `llmimg` (or `python -m llmimg`):
+Installed as `llmimg` (also `python -m llmimg`):
 
 ```bash
 llmimg encode photo.jpg -o photo.llmage --size 64x64 --colors 16
@@ -158,13 +161,12 @@ llmimg encode photo.jpg --size 128x128 --max-chars 2000 -o small.llmage
 llmimg decode photo.llmage -o photo.png --upscale 8 --seed 7
 llmimg validate photo.llmage            # --json for machine-readable output
 llmimg normalize broken.llmage -o fixed.llmage   # '-' reads stdin; --check
-llmimg info photo.llmage                # grid / colours / runs / chars / ~tokens
+llmimg info photo.llmage
 llmimg prompt --style anime -o prompt.txt
 ```
 
 Exit codes: `0` success, `1` invalid `.llmage` / processing error, `2` usage
-or I/O error. `validate` accepts several files (or `-` for stdin) and returns
-`1` if any fails.
+or I/O error. Full flags and examples: [docs/CLI.md](docs/CLI.md).
 
 ---
 
@@ -271,26 +273,15 @@ python examples/demo.py
 python -m pytest tests
 ```
 
-### Changelog
+### Roadmap & changelog
 
-See [CHANGELOG.md](CHANGELOG.md). **0.1.3** adds the human-readable
-`img.llmage` example and the universal `@llimage` skill; **0.1.2** fixed
-comma-less run parsing, comma-safe encoder output and palette padding
-(`IndexError`).
-
-### Roadmap
-
-- [x] Core MVP: `encode` / `decode` (RLE + colour restoration)
-- [x] Procedural engine: noise (`*`) and gradient (`~`) rendering
-- [x] Fault tolerance: hallucination-repairing parser
-- [x] `seed` parameter for reproducible renders
-- [x] 17 prompt styles in `get_prompt`
-- [x] Regression + artwork tests (`tests/`)
-- [x] Human-readable multi-line `.llmage` example (`img.llmage`)
-- [x] Universal `@llimage` skill for any AI
-- [x] CLI + `validate()` / `normalize()` helpers
-- [ ] GitHub Actions CI and automated PyPI releases
-- [ ] More in [docs/IDEAS.md](docs/IDEAS.md)
+See [CHANGELOG.md](CHANGELOG.md) for the release history (current: **0.2.0**).
+Done: `encode` / `decode` with textured (`*`) and smooth (`~`) rendering,
+tolerant parser, `seed`, 17 prompt styles, artwork tests, multi-line
+`img.llmage`, `@llimage` skill, CLI + `validate()` / `normalize()`, budget
+encoder (`max_chars`), `compare()` (PSNR/SSIM), dithering, k-means++,
+JPEG/WebP benchmark, CI + automated PyPI publishing.
+More ideas: [docs/IDEAS.md](docs/IDEAS.md).
 
 ---
 

@@ -25,6 +25,10 @@
 - **Benchmark** — `benchmarks/benchmark.py` compares `.llmage` (character
   budget) with JPEG/WebP (byte budget) using PSNR/SSIM, table or `--json`.
 - `LANDSCAPE_EXAMPLE` in prompts is now fully merged/canonical.
+- **CI/CD**: `.github/workflows/ci.yml` runs pytest on Python 3.10–3.14 ×
+  Linux/Windows/macOS plus build + `twine check`; `publish.yml` publishes to
+  PyPI on `v*` tags via Trusted Publishing (OIDC, no tokens). Setup guide:
+  `docs/PUBLISHING.md`; CLI reference moved to `docs/CLI.md`.
 
 ## 0.1.3 — 2026-12-20
 
