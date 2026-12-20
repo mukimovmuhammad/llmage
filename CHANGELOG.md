@@ -29,6 +29,24 @@
   Linux/Windows/macOS plus build + `twine check`; `publish.yml` publishes to
   PyPI on `v*` tags via Trusted Publishing (OIDC, no tokens). Setup guide:
   `docs/PUBLISHING.md`; CLI reference moved to `docs/CLI.md`.
+- **Format 1.1** (backward compatible, `llmimg/format.py`, `grid.py`,
+  `textures.py`):
+  - **Materials**: `*g` grass, `*f` foliage, `*w` water, `*b` brick, `*s` sky;
+    modifiers combine (`*g~`, `*~`, canonical order material then `~`).
+  - **Transparency**: 8-digit hex `#rrggbbaa`; `decode` returns RGBA when any
+    palette alpha < 255, RGB otherwise.
+  - **Animation**: frames separated by `;`; `encode_animation()` (shared
+    palette across frames, accepts frames/GIF/WebP), `decode_animation()`
+    (returns frames, saves animated GIF/APNG/WebP), `decode(..., frame=N)`.
+  - **Macros**: `R:name=runs;...` section after the data (accepted anywhere
+    after `P`), `@name` / `N@name` references, nested macros, cycle detection;
+    `encode(..., macros=True)` / `--macros` extracts repeated run sequences.
+  - `validate()` / `normalize()` understand all 1.1 features: `frames`,
+    `macros`, `materials`, `has_alpha`; warnings for unused macros; `normalize`
+    expands macros and merges identical runs.
+  - CLI: `encode --macros`, `decode --frame`, `--animation`, `--duration`,
+    new `encode-anim` command; `info`/`validate` show frames, alpha, materials.
+  - `get_prompt()` / `FORMAT_RULES` describe the 1.1 extensions.
 
 ## 0.1.3 — 2026-12-20
 

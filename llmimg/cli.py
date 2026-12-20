@@ -7,7 +7,16 @@ import json
 import sys
 from pathlib import Path
 
-from . import __version__, decode, encode, get_prompt, normalize, validate
+from . import (
+    __version__,
+    decode,
+    decode_animation,
+    encode,
+    encode_animation,
+    get_prompt,
+    normalize,
+    validate,
+)
 from .format import LlmageParseError
 from .prompts import STYLE_DESCRIPTORS
 from .quantize import DITHERS, QUANTIZERS
@@ -35,9 +44,10 @@ def _report_lines(path: str, report) -> list[str]:
         lines = [f"FAIL {path}: invalid header"]
     else:
         status = "OK  " if report.ok else "FAIL"
+        frames = f", {report.frames} frames" if report.frames > 1 else ""
         lines = [
             f"{status} {path}: {report.width}x{report.height}, "
-            f"{report.colors} colours, {report.rows} rows, "
+            f"{report.colors} colours{frames}, {report.rows} rows, "
             f"{report.runs} runs, {report.chars} chars"
         ]
     lines += [f"  error: {e}" for e in report.errors]
@@ -55,6 +65,7 @@ def _cmd_encode(args) -> int:
         dither=args.dither,
         quantizer=args.quantizer,
         seed=args.seed,
+        macros=args.macros,
     )
     if args.output:
         print(f"wrote {args.output} ({len(text)} chars)")
@@ -63,8 +74,49 @@ def _cmd_encode(args) -> int:
     return 0
 
 
+def _cmd_encode_anim(args) -> int:
+    text = encode_animation(
+        args.images,
+        size=args.size,
+        colors=args.colors,
+        save_to=args.output,
+        dither=args.dither,
+        quantizer=args.quantizer,
+        seed=args.seed,
+        macros=args.macros,
+    )
+    if args.output:
+        data = text.split("|")[2]
+        frames = data.count(";") + 1
+        print(f"wrote {args.output} ({frames} frames, {len(text)} chars)")
+    else:
+        print(text)
+    return 0
+
+
 def _cmd_decode(args) -> int:
-    image = decode(args.input, upscale=args.upscale, output_path=args.output, seed=args.seed)
+    if args.animation:
+        frames = decode_animation(
+            args.input,
+            upscale=args.upscale,
+            output_path=args.output,
+            seed=args.seed,
+            duration=args.duration,
+        )
+        if args.output:
+            size = frames[0].size
+            print(
+                f"wrote {args.output} ({len(frames)} frames, "
+                f"{size[0]}x{size[1]})"
+            )
+        return 0
+    image = decode(
+        args.input,
+        upscale=args.upscale,
+        output_path=args.output,
+        seed=args.seed,
+        frame=args.frame,
+    )
     if args.output:
         print(f"wrote {args.output} ({image.size[0]}x{image.size[1]})")
     return 0
@@ -126,7 +178,14 @@ def _cmd_info(args) -> int:
         return 1
     print(f"file:     {args.input}")
     print(f"grid:     {report.width}x{report.height}")
+    print(f"frames:   {report.frames}")
     print(f"colours:  {report.colors}")
+    if report.has_alpha:
+        print("alpha:    yes")
+    if report.macros:
+        print(f"macros:   {report.macros}")
+    if report.materials:
+        print(f"materials: {','.join(report.materials)}")
     print(f"rows:     {report.rows}")
     print(f"runs:     {report.runs}")
     print(f"chars:    {report.chars}")
@@ -165,13 +224,30 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--quantizer", choices=QUANTIZERS, default="mediancut",
                    help="palette method (default mediancut)")
     p.add_argument("--seed", type=int, default=0, help="seed for kmeans quantizer")
+    p.add_argument("--macros", action="store_true",
+                   help="extract repeated runs into an R: macro section")
     p.set_defaults(func=_cmd_encode)
 
-    p = sub.add_parser("decode", help=".llmage → PNG")
+    p = sub.add_parser("encode-anim", help="frames or animated image → animated .llmage")
+    p.add_argument("images", nargs="+", help="frame images, or one animated GIF/WebP")
+    p.add_argument("-o", "--output", help="write .llmage to a file (default: stdout)")
+    p.add_argument("--size", type=_parse_size, default=(64, 64), help="base grid WxH")
+    p.add_argument("--colors", type=int, default=16, help="shared palette size 1..52")
+    p.add_argument("--dither", choices=DITHERS, default="none")
+    p.add_argument("--quantizer", choices=QUANTIZERS, default="mediancut")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--macros", action="store_true")
+    p.set_defaults(func=_cmd_encode_anim)
+
+    p = sub.add_parser("decode", help=".llmage → PNG / RGBA PNG / animation")
     p.add_argument("input")
     p.add_argument("-o", "--output", default="result.png")
     p.add_argument("--upscale", type=int, default=8)
     p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--frame", type=int, default=0, help="frame index (animated .llmage)")
+    p.add_argument("--animation", action="store_true",
+                   help="decode all frames to animated GIF/APNG/WebP")
+    p.add_argument("--duration", type=int, default=100, help="frame duration in ms")
     p.set_defaults(func=_cmd_decode)
 
     p = sub.add_parser("validate", help="check .llmage structure")

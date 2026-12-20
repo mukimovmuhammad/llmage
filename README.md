@@ -56,9 +56,17 @@ S:<w>x<h> | P:<a>=#rrggbb,... | <rows>
 
 **Rules of thumb:**
 
-- Always separate runs with a comma: `6a,4b*,10a` — never glue them (`6a4b*`).
-- Every row must sum exactly to the grid width; there must be exactly `H` rows.
-- Keep the palette small (8–16 colours is usually enough) and reuse palette letters.
+- Separate runs with commas: `6a,4b*,10a` (never `6a4b*`). Every row must sum
+  exactly to the grid width and there must be exactly `H` rows. Keep palettes
+  small (8–16 colours) and reuse letters.
+
+**Format 1.1 extensions** (optional, backward compatible):
+
+- **Materials**: `*g` grass, `*f` foliage, `*w` water, `*b` brick, `*s` sky,
+  combinable with `~` (`6c*f~`). **Transparency**: palette colours may be
+  `#rrggbbaa`; decode returns RGBA when any alpha < 255.
+- **Animation**: frames separated by `;`. **Macros**: trailing
+  `|R:name=runs;...` defines snippets referenced as `@name` / `N@name`.
 
 Example (tree, 16×16):
 
@@ -70,7 +78,7 @@ S:16x16|P:a=#87ceeb,b=#2d5a27,c=#7cb342,d=#4a3520,e=#4caf50|16a/16a/16a/5a,6c,5a
 
 ## API
 
-### `llmimg.encode(image_path, size=(64, 64), colors=16, save_to=None, max_chars=None) -> str`
+### `llmimg.encode(image_path, size=(64, 64), colors=16, save_to=None, max_chars=None, dither="none", quantizer="mediancut", seed=0, macros=False) -> str`
 
 Encodes an image (file path or `PIL.Image`) into `.llmage` text.
 
@@ -84,13 +92,15 @@ Encodes an image (file path or `PIL.Image`) into `.llmage` text.
   prompts. Raises `ValueError` if even the smallest grid cannot fit.
 - `dither` (`none` / `floyd`), `quantizer` (`mediancut` / `kmeans` / `octree`),
   `seed` — palette quality options; k-means++ is reproducible.
+- `macros` — extract repeated run sequences into an `R:` section when it
+  shortens the output (off by default, so existing outputs do not change).
 - Returns the `.llmage` string.
 
 How it works: resizes → quantizes colours → detects textured (`*`) vs
-smooth-gradient (`~`) areas via local variance → RLE-compresses rows. Runs are
-emitted comma-separated, so the output is unambiguous for every decoder version.
+smooth-gradient (`~`) areas via local variance → RLE-compresses rows
+(comma-separated runs are unambiguous for every decoder version).
 
-### `llmimg.decode(llmage_data, upscale=8, output_path="result.png", seed=None) -> PIL.Image`
+### `llmimg.decode(llmage_data, upscale=8, output_path="result.png", seed=None, frame=0) -> PIL.Image`
 
 Decodes `.llmage` text (or a path to a `.llmage` file) into a detailed image.
 
@@ -98,17 +108,23 @@ Decodes `.llmage` text (or a path to a `.llmage` file) into a detailed image.
 - `output_path` — file to save (default `result.png`; `None` skips saving).
 - `seed` — optional integer seed for the procedural texture; use the same
   seed to get identical renders (`None` = random).
-- Returns `PIL.Image`.
+- `frame` — frame index for animated documents (default `0`; negative indices
+  count from the end).
+- Returns `PIL.Image` — RGB, or RGBA when the palette uses alpha.
+
+`encode_animation(frames_or_gif, size=(64, 64), colors=16, ..., macros=False)`
+creates an animated shared-palette `.llmage` (`;`-separated frames), and
+`decode_animation(data, upscale=8, output_path=None, seed=None, duration=100,
+loop=0)` returns all frames and can save animated GIF, APNG (`-o out.png`) or
+WebP (lossless). `--upscale`, `--seed` work the same way.
 
 The parser is **fault-tolerant**: it repairs common LLM hallucinations —
-unknown colour letters (mapped to the nearest palette colour), wrong row
-widths (trimmed/padded to grid width), missing rows, extra spaces, reversed
-run tokens (`a4` → `4a`) and runs glued together without commas (`4a4b`) —
-without crashing. Since **0.1.2** normal runs are matched first, so glued
-runs decode as separate runs; commas are still recommended for clarity.
-
-Rendering: `~` regions get Gaussian smoothing to remove banding, `*` regions
-get procedural fractal-noise grain/texture via NumPy.
+unknown colour letters (nearest palette colour), wrong row widths
+(trimmed/padded), missing rows, extra spaces, reversed tokens (`a4` → `4a`) and
+glued runs (`4a4b`) — without crashing. Normal runs are matched first, so glued
+runs decode as separate runs; commas are still recommended. Rendering: `~`
+regions get Gaussian smoothing, `*` and material regions get procedural
+textures via NumPy.
 
 ### `llmimg.get_prompt(style="realistic") -> str`
 
@@ -136,18 +152,19 @@ python benchmarks/benchmark.py photo.jpg --budgets 1000,2000,4000 --json
 ### `llmimg.validate(llmage_data) -> ValidationReport`
 
 Checks structure and returns a structured report: `ok`, `width`, `height`,
-`colors`, `rows`, `runs`, `chars`, `errors`, `warnings` (`to_dict()` for JSON,
-`summary()` for a one-liner). Errors cover bad S/P sections, wrong row count
-or row sums, undefined letters, bad/zero counts, glued runs, reversed tokens
-and junk. Warnings cover unused palette letters, 3-digit hex and a missing
-`P:` prefix.
+`colors`, `rows`, `runs`, `chars`, `frames`, `macros`, `materials`,
+`has_alpha`, `errors`, `warnings` (`to_dict()` for JSON, `summary()` for a
+one-liner). Errors cover bad S/P sections, row counts/sums, undefined
+letters/macros, bad/zero counts, glued runs, reversed tokens, macro cycles,
+invalid modifiers and junk. Warnings cover unused palette letters/macros,
+3-digit hex, opaque 8-digit alpha and a missing `P:` prefix.
 
 ### `llmimg.normalize(llmage_data) -> str`
 
 Repairs common LLM mistakes (glued or reversed runs, wrong widths, missing
-rows, unknown letters), drops unused palette entries and re-emits a canonical
-comma-separated one-line `.llmage` string. Invalid headers raise
-`LlmageParseError`.
+rows, unknown letters), expands macros, drops unused palette entries and
+re-emits a canonical comma-separated one-line `.llmage` string (canonical
+modifiers, alpha hex, `;` frames). Invalid headers raise `LlmageParseError`.
 
 ---
 
@@ -157,8 +174,11 @@ Installed as `llmimg` (also `python -m llmimg`):
 
 ```bash
 llmimg encode photo.jpg -o photo.llmage --size 64x64 --colors 16
-llmimg encode photo.jpg --size 128x128 --max-chars 2000 -o small.llmage
+llmimg encode photo.jpg --size 128x128 --max-chars 2000 --macros -o small.llmage
 llmimg decode photo.llmage -o photo.png --upscale 8 --seed 7
+llmimg encode-anim f1.png f2.png f3.png --size 32x32 -o anim.llmage
+llmimg decode anim.llmage --animation -o anim.gif   # or .png (APNG) / .webp
+llmimg decode anim.llmage --frame 2 -o frame2.png
 llmimg validate photo.llmage            # --json for machine-readable output
 llmimg normalize broken.llmage -o fixed.llmage   # '-' reads stdin; --check
 llmimg info photo.llmage
@@ -204,7 +224,6 @@ S:512x512
     512N /
     ...
 ```
-
 Rendered result: [`img.png`](img.png).
 
 > `S` is the **base grid**, not the output PNG size. `S:512x512` with
@@ -235,30 +254,21 @@ available from `llmimg.get_prompt()`.
 
 ```
 llmimg/
-├── .opencode/
-│   └── skills/llimage/SKILL.md  # universal @llimage skill
+├── .opencode/skills/llimage/SKILL.md  # universal @llimage skill
 ├── llmimg/
-│   ├── __init__.py   # encode(), decode(), get_prompt(), validate(), normalize()
-│   ├── __main__.py   # python -m llmimg
-│   ├── format.py     # shared tolerant parser: S/P/D, runs, grid building
-│   ├── encoder.py    # photo → text (quantize + texture/gradient classify + RLE)
-│   ├── decoder.py    # text → photo (procedural render)
-│   ├── validator.py  # validate(), normalize(), ValidationReport
+│   ├── __init__.py   # encode/decode (+animation), get_prompt, validate, normalize
+│   ├── format.py / grid.py  # tolerant S/P/D + R: parser, macro expansion, grids
+│   ├── encoder.py / animation.py  # photo / animation → text (RLE + classify)
+│   ├── decoder.py / textures.py  # text → photo (materials, alpha, render)
+│   ├── validator.py / normalizer.py / report.py  # validate(), normalize()
+│   ├── macros.py     # automatic R: macro extraction
 │   ├── cli.py        # command-line interface
 │   └── prompts.py    # system instructions & examples for LLMs
-├── img.llmage        # 512×512 sunset, human-readable multi-line example
-├── img.png
-├── examples/
-│   ├── demo.py
-│   ├── generators/   # make_cat.py, make_house.py, make_tree.py, make_sunset.py
-│   └── gallery/      # cat / house / tree (.llmage + .png)
-├── tests/            # pytest: API, regressions, artwork creation & verification
-├── docs/
-│   ├── TECH_SPEC_RU.md
-│   └── IDEAS.md      # development ideas & roadmap
-├── CHANGELOG.md
-├── pyproject.toml
-└── README.md
+├── img.llmage + img.png  # 512×512 sunset, human-readable multi-line example
+├── examples/         # demo.py, generators/, gallery/ (cat, house, tree)
+├── tests/            # pytest: API, regressions, artwork, format 1.1, CLI
+├── docs/             # TECH_SPEC_RU, CLI, PUBLISHING, IDEAS
+├── CHANGELOG.md / pyproject.toml / README.md
 ```
 
 ---
@@ -276,11 +286,11 @@ python -m pytest tests
 ### Roadmap & changelog
 
 See [CHANGELOG.md](CHANGELOG.md) for the release history (current: **0.2.0**).
-Done: `encode` / `decode` with textured (`*`) and smooth (`~`) rendering,
-tolerant parser, `seed`, 17 prompt styles, artwork tests, multi-line
-`img.llmage`, `@llimage` skill, CLI + `validate()` / `normalize()`, budget
-encoder (`max_chars`), `compare()` (PSNR/SSIM), dithering, k-means++,
-JPEG/WebP benchmark, CI + automated PyPI publishing.
+Done: encode/decode with `*`/`~` rendering, tolerant parser, `seed`, 17 prompt
+styles, artwork tests, multi-line `img.llmage`, `@llimage` skill, CLI +
+`validate()`/`normalize()`, `max_chars` budget, `compare()` (PSNR/SSIM),
+dithering, k-means++, JPEG/WebP benchmark, CI + PyPI publishing, format 1.1
+(materials, alpha, animation, macros).
 More ideas: [docs/IDEAS.md](docs/IDEAS.md).
 
 ---

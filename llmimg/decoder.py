@@ -1,154 +1,201 @@
-"""llmimg.decoder — .llmage text → image.
+"""llmimg.decoder — .llmage text → image (format 1.1).
 
-The parser is deliberately tolerant: it repairs the most common LLM
-"hallucinations" (unknown colour letters, wrong row widths, extra spaces,
-reversed run tokens, glued runs without commas) instead of crashing.
+Supports materials, RGBA palettes, multi-frame documents and macros. The
+parser is deliberately tolerant: it repairs the most common LLM
+"hallucinations" instead of crashing.
 """
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
-from typing import Optional, Tuple, Union
+from typing import List, Optional, Tuple, Union
 
 import numpy as np
 from PIL import Image
 
-from .format import LlmageParseError, build_grid, parse_llmage
+from .format import LlmageParseError, parse_document
+from .grid import build_frames
+from .textures import (
+    gaussian_blur,
+    make_material_texture,
+    make_texture,
+    upsample_mask,
+)
 
-__all__ = ["decode", "LlmageParseError"]
-
-
-def _upsample_mask(mask: np.ndarray, W: int, H: int) -> np.ndarray:
-    img = Image.fromarray(mask.astype(np.uint8) * 255).resize(
-        (W, H), Image.BILINEAR
-    )
-    return np.asarray(img, dtype=np.float64) / 255.0
-
-
-def _conv1d_axis(arr: np.ndarray, kernel: np.ndarray, axis: int) -> np.ndarray:
-    n = len(kernel)
-    p = n // 2
-    if p == 0:
-        return arr
-    pads = [(0, 0)] * arr.ndim
-    pads[axis] = (p, p)
-    a = np.pad(arr, pads, mode="reflect")
-    a = np.moveaxis(a, axis, -1)
-    orig = a.shape
-    flat = a.reshape(-1, orig[-1])
-    out_len = orig[-1] - n + 1  # == original length along the axis
-    out = np.empty((flat.shape[0], out_len), dtype=arr.dtype)
-    for i in range(flat.shape[0]):
-        out[i] = np.convolve(flat[i], kernel, mode="valid")
-    out = out.reshape(orig[:-1] + (out_len,))
-    return np.moveaxis(out, -1, axis)
+__all__ = ["decode", "decode_animation", "LlmageParseError"]
 
 
-def _gaussian_blur(arr: np.ndarray, sigma: float) -> np.ndarray:
-    if sigma <= 0:
-        return arr
-    r = max(1, int(math.ceil(sigma * 3)))
-    ax = np.arange(-r, r + 1)
-    kernel = np.exp(-(ax ** 2) / (2 * sigma * sigma))
-    kernel /= kernel.sum()
-    out = _conv1d_axis(arr, kernel, axis=0)
-    out = _conv1d_axis(out, kernel, axis=1)
-    return out
-
-
-def _value_noise(rng, shape: Tuple[int, int], octaves: int = 4) -> np.ndarray:
-    """Fractal value noise in ``[0, 1]`` via bilinear-upsampled lattices."""
-    H, W = shape
-    total = np.zeros(shape, dtype=np.float64)
-    amp, max_amp = 1.0, 0.0
-    freq = 1
-    for _ in range(octaves):
-        ch = max(2, H // freq)
-        cw = max(2, W // freq)
-        lattice = rng.random((ch, cw))
-        lat_img = Image.fromarray((lattice * 255).astype(np.uint8)).resize(
-            (W, H), Image.BILINEAR
-        )
-        total += amp * (np.asarray(lat_img, dtype=np.float64) / 255.0)
-        max_amp += amp
-        amp *= 0.5
-        freq *= 2
-    return total / max_amp
-
-
-def _make_texture(rng, shape: Tuple[int, int], lum: np.ndarray) -> np.ndarray:
-    H, W = shape
-    noise = _value_noise(rng, shape, octaves=4)
-    grain = rng.normal(0.0, 1.0, shape)
-    tex = 0.7 * noise + 0.3 * grain
-    tex -= tex.mean()
-    tex /= tex.std() + 1e-9
-
-    norm_lum = lum / (lum.max() + 1e-9)
-    amp = 10.0 + 55.0 * norm_lum  # brighter areas get stronger grain
-
-    ch_gain = rng.uniform(0.85, 1.15, size=(1, 1, 3))
-    return tex[..., None] * amp[..., None] * ch_gain
-
-
-def decode(llmage_data: Union[str, bytes, Path],
-           upscale: int = 8,
-           output_path: Optional[Union[str, Path]] = "result.png",
-           seed: Optional[int] = None) -> Image.Image:
-    """Decode a .llmage string (or file path) back into a PIL.Image.
-
-    Args:
-        llmage_data: the .llmage text, raw bytes, or a path to a file.
-        upscale: how many times to enlarge the base grid (default 8,
-            e.g. 64×64 → 512×512).
-        output_path: optional file to save the result to (default
-            ``result.png``; pass ``None`` to skip saving).
-        seed: optional RNG seed for the procedural texture. Pass the same
-            seed to get identical renders; ``None`` (default) is random.
-
-    Returns:
-        A PIL.Image.
-    """
-    upscale = int(upscale)
-    if upscale < 1:
-        raise ValueError("upscale must be >= 1")
-
-    w, h, palette, data = parse_llmage(llmage_data)
-    grid, star, tilde = build_grid(w, h, palette, data)
-
+def _render_frame(width: int, height: int, palette: dict, frame: tuple,
+                  upscale: int, seed: Optional[int]) -> Image.Image:
+    grid, star, tilde, mat = frame
     letters = list(palette)
-    rgb = np.array([palette[lt] for lt in letters], dtype=np.float64)
+    rgb = np.array([palette[lt][:3] for lt in letters], dtype=np.float64)
     base_small = rgb[grid]  # h × w × 3
 
-    W, H = w * upscale, h * upscale
+    W, H = width * upscale, height * upscale
     base_img = Image.fromarray(base_small.astype(np.uint8)).resize(
         (W, H), Image.BICUBIC
     )
     base = np.asarray(base_img, dtype=np.float64)
 
-    star_w = _upsample_mask(star, W, H)
-    tilde_w = _upsample_mask(tilde, W, H)
+    star_w = upsample_mask(star, W, H)
+    tilde_w = upsample_mask(tilde, W, H)
+    smooth_region = bool(tilde_w.max() > 0)
+    sigma = max(1.0, upscale * 0.2)
 
     out = base
-
     # --- smooth-gradient regions (~): soften and blend edges ---
-    if tilde_w.max() > 0:
-        sigma = max(1.0, upscale * 0.2)
-        smooth = _gaussian_blur(base, sigma)
+    if smooth_region:
+        smooth = gaussian_blur(base, sigma)
         out = base + (smooth - base) * tilde_w[..., None]
 
-    # --- textured regions (*): procedural grain / noise ---
+    # --- textured regions (* and material variants) ---
     if star_w.max() > 0:
         lum = 0.299 * base[..., 0] + 0.587 * base[..., 1] + 0.114 * base[..., 2]
         rng = np.random.default_rng(seed)
-        tex = _make_texture(rng, (H, W), lum)
-        out = out + tex * star_w[..., None]
+        materials = bool(mat.size) and bool((mat != "").any())
+        if not materials:
+            # Exact legacy 1.0 path (keeps existing renders byte-identical).
+            tex = make_texture(rng, (H, W), lum)
+            out = out + tex * star_w[..., None]
+        else:
+            generic = star & (mat == "")
+            generic_w = upsample_mask(generic, W, H)
+            if generic_w.max() > 0:
+                tex = make_texture(rng, (H, W), lum)
+                out = out + tex * generic_w[..., None]
+            for name in sorted(set(mat.ravel().tolist()) - {""}):
+                mw = upsample_mask(mat == name, W, H)
+                if mw.max() <= 0:
+                    continue
+                tex_m = make_material_texture(name, rng, (H, W), lum, upscale)
+                out = out + tex_m * mw[..., None]
 
-    out = np.clip(out, 0, 255)
-    result = Image.fromarray(out.astype(np.uint8))
+    alphas = [palette[lt][3] for lt in letters]
+    has_alpha = any(a < 255 for a in alphas)
+    if not has_alpha:
+        return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
+    alpha_small = np.array(alphas, dtype=np.float64)[grid]
+    alpha_img = Image.fromarray(alpha_small.astype(np.uint8)).resize(
+        (W, H), Image.BICUBIC
+    )
+    alpha = np.asarray(alpha_img, dtype=np.float64)
+    if smooth_region:
+        alpha = alpha + (gaussian_blur(alpha, sigma) - alpha) * tilde_w
+    rgba = np.dstack([np.clip(out, 0, 255), np.clip(alpha, 0, 255)])
+    return Image.fromarray(rgba.astype(np.uint8))
+
+
+def _select_frame(frames: List[tuple], frame: int) -> tuple:
+    n = len(frames)
+    idx = int(frame)
+    if idx < 0:
+        idx += n
+    if not 0 <= idx < n:
+        raise ValueError(f"frame {frame} out of range (document has {n} frame(s))")
+    return frames[idx]
+
+
+def _check_upscale(upscale: int) -> int:
+    upscale = int(upscale)
+    if upscale < 1:
+        raise ValueError("upscale must be >= 1")
+    return upscale
+
+
+def decode(llmage_data: Union[str, bytes, Path],
+           upscale: int = 8,
+           output_path: Optional[Union[str, Path]] = "result.png",
+           seed: Optional[int] = None,
+           frame: int = 0) -> Image.Image:
+    """Decode a .llmage string (or file path) back into a PIL.Image.
+
+    Args:
+        llmage_data: the .llmage text, raw bytes, or a path to a file.
+        upscale: how many times to enlarge the base grid (default 8).
+        output_path: optional file to save the result to (default
+            ``result.png``; pass ``None`` to skip saving).
+        seed: optional RNG seed for the procedural texture.
+        frame: frame index for animated documents (default 0; negative
+            indices count from the end).
+
+    Returns:
+        A PIL.Image (RGB, or RGBA when any palette colour has alpha < 255).
+    """
+    upscale = _check_upscale(upscale)
+    doc = parse_document(llmage_data)
+    frames = build_frames(doc)
+    selected = _select_frame(frames, frame)
+    result = _render_frame(doc.width, doc.height, doc.palette, selected,
+                           upscale, seed)
     if output_path is not None:
         result.save(output_path)
-
     return result
+
+
+def _save_animation(frames: List[Image.Image], output_path,
+                    duration: int, loop: int, format: Optional[str]) -> None:
+    path = Path(output_path)
+    fmt = (format or path.suffix.lstrip(".") or "gif").upper()
+    if fmt == "APNG":
+        fmt = "PNG"
+    if fmt == "GIF":
+        has_alpha = any(
+            im.mode == "RGBA" and im.getchannel("A").getextrema()[0] < 128
+            for im in frames
+        )
+        pal_frames = []
+        for im in frames:
+            rgba = im.convert("RGBA")
+            p = rgba.convert("RGB").quantize(
+                colors=255, method=Image.Quantize.MEDIANCUT
+            )
+            pal = list(p.getpalette() or [])[:765]
+            pal += [0, 0, 0] * (255 - len(pal) // 3)
+            p.putpalette(pal[:768])
+            if has_alpha:
+                mask = rgba.getchannel("A").point(
+                    lambda a: 255 if a < 128 else 0
+                )
+                p.paste(255, mask=mask)
+            pal_frames.append(p)
+        kwargs = dict(
+            format="GIF", save_all=True, append_images=pal_frames[1:],
+            duration=int(duration), loop=int(loop), optimize=False, disposal=2,
+        )
+        if has_alpha:
+            kwargs["transparency"] = 255
+        pal_frames[0].save(path, **kwargs)
+        return
+    kwargs = dict(
+        format=fmt, save_all=True, append_images=frames[1:],
+        duration=int(duration), loop=int(loop),
+    )
+    if fmt == "WEBP":
+        kwargs["lossless"] = True
+    frames[0].save(path, **kwargs)
+
+
+def decode_animation(llmage_data: Union[str, bytes, Path],
+                     upscale: int = 8,
+                     output_path: Optional[Union[str, Path]] = None,
+                     seed: Optional[int] = None,
+                     duration: int = 100,
+                     loop: int = 0,
+                     format: Optional[str] = None) -> List[Image.Image]:
+    """Decode every frame of an animated .llmage document.
+
+    Returns the list of rendered frames. When ``output_path`` is given the
+    frames are also written as an animated GIF, APNG (``.png``/``.apng``) or
+    WebP, chosen by the file extension or ``format``.
+    """
+    upscale = _check_upscale(upscale)
+    doc = parse_document(llmage_data)
+    rendered = [
+        _render_frame(doc.width, doc.height, doc.palette, f, upscale, seed)
+        for f in build_frames(doc)
+    ]
+    if output_path is not None:
+        _save_animation(rendered, output_path, duration, loop, format)
+    return rendered

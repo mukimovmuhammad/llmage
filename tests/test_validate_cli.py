@@ -71,7 +71,7 @@ def test_normalize_examples_are_already_canonical():
         ("2a/2a", "three '|'-separated sections"),
         ("S:2x1|P:a=#ff0000|2a,", "trailing comma"),
         ("S:2x1|P:a=#ff0000|0a,2a", "zero count"),
-        ("S:2x1|P:a=#ff0000|2a*~", "unexpected character"),
+        ("S:2x1|P:a=#ff0000|2a!", "unexpected character"),
         ("S:2x1|P:a=#ff0000|,2a", "empty run"),
     ],
 )

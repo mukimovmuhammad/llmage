@@ -1,49 +1,92 @@
-"""llmimg.format — shared parser and canonical primitives for .llmage text."""
+"""llmimg.format — parsing primitives for .llmage text (format 1.1).
+
+Format 1.1 is backward compatible with 1.0:
+
+- palette entries may be ``#rgb``, ``#rrggbb`` or ``#rrggbbaa`` (alpha);
+- run modifiers may combine texture materials (``*g`` grass, ``*f`` foliage,
+  ``*w`` water, ``*b`` brick, ``*s`` sky), generic ``*`` and smooth ``~``;
+- frames are separated by ``;`` in the data section;
+- an optional macro section ``R:name=runs;...`` defines ``@name`` / ``N@name``
+  references usable in rows.
+"""
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterator, Tuple, Union
-
-import numpy as np
+from typing import Dict, List, Tuple, Union
 
 __all__ = [
     "LlmageParseError",
     "MAX_GRID",
+    "MATERIALS",
+    "MATERIAL_NAMES",
     "SIZE_RE",
     "HEX_RE",
-    "TOKEN_RE",
-    "REV_TOKEN_RE",
-    "hex_to_rgb",
-    "rgb_to_hex",
+    "RUN_HEAD_RE",
+    "REV_HEAD_RE",
+    "MACRO_REF_RE",
+    "MACRO_NAME_RE",
+    "hex_to_rgba",
+    "rgba_to_hex",
     "load_text",
     "strip_data_prefix",
-    "parse_llmage",
-    "iter_runs",
-    "build_grid",
+    "parse_mods",
+    "modifier_issue",
+    "format_mods",
+    "LlmageDoc",
+    "split_sections",
+    "parse_palette",
+    "parse_macros",
+    "parse_document",
 ]
 
 MAX_GRID = 4096  # guard against absurd hallucinated sizes
+MATERIALS = "gfwbs"
+MATERIAL_NAMES = {
+    "g": "grass", "f": "foliage", "w": "water", "b": "brick", "s": "sky",
+}
+
 SIZE_RE = re.compile(r"^S:\s*(\d+)\s*x\s*(\d+)\s*$")
-HEX_RE = re.compile(r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
-TOKEN_RE = re.compile(r"(\d+)([a-zA-Z])([*~]?)")
-REV_TOKEN_RE = re.compile(r"([a-zA-Z])(\d+)([*~]?)")
+HEX_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+_MOD = r"(?:\*(?:[gfwbs])?|~)*"
+RUN_HEAD_RE = re.compile(r"(\d+)([a-zA-Z])(" + _MOD + r")")
+REV_HEAD_RE = re.compile(r"([a-zA-Z])(\d+)(" + _MOD + r")")
+MACRO_REF_RE = re.compile(r"(\d*)@([A-Za-z_][A-Za-z0-9_]*)")
+MACRO_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class LlmageParseError(ValueError):
     """Raised when the .llmage payload cannot be parsed."""
 
 
-def hex_to_rgb(value: str) -> Tuple[int, int, int]:
+@dataclass
+class LlmageDoc:
+    """Parsed (tolerant) .llmage document."""
+
+    width: int
+    height: int
+    palette: Dict[str, Tuple[int, int, int, int]]
+    frames: List[str] = field(default_factory=list)
+    macros: Dict[str, str] = field(default_factory=dict)
+
+
+def hex_to_rgba(value: str) -> Tuple[int, int, int, int]:
     s = value.lstrip("#")
     if len(s) == 3:
-        s = "".join(ch * 2 for ch in s)
-    return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+        s = "".join(ch * 2 for ch in s) + "ff"
+    elif len(s) == 6:
+        s += "ff"
+    return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4, 6))
 
 
-def rgb_to_hex(rgb) -> str:
-    return "#{:02x}{:02x}{:02x}".format(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+def rgba_to_hex(rgba) -> str:
+    r, g, b = (int(rgba[i]) for i in range(3))
+    a = int(rgba[3]) if len(rgba) > 3 else 255
+    if a >= 255:
+        return f"#{r:02x}{g:02x}{b:02x}"
+    return f"#{r:02x}{g:02x}{b:02x}{a:02x}"
 
 
 def load_text(text: Union[str, bytes, Path]) -> str:
@@ -51,8 +94,6 @@ def load_text(text: Union[str, bytes, Path]) -> str:
     if isinstance(text, bytes):
         text = text.decode("utf-8", errors="replace")
     text = str(text).strip().lstrip("\ufeff")
-
-    # allow passing a path to a .llmage file
     try:
         if Path(text).is_file():
             text = Path(text).read_text(encoding="utf-8")
@@ -69,115 +110,139 @@ def strip_data_prefix(data: str) -> str:
     return s
 
 
-def parse_llmage(text: Union[str, bytes, Path]) -> Tuple[int, int, dict, str]:
-    """Parse the S/P/D sections tolerantly and return ``(w, h, palette, data)``."""
-    text = load_text(text)
+def parse_mods(mod: str) -> Tuple[bool, str, bool]:
+    """Parse a modifier string into ``(textured, material, smooth)``."""
+    star = tilde = False
+    material = ""
+    i = 0
+    while i < len(mod):
+        ch = mod[i]
+        if ch == "~":
+            tilde = True
+            i += 1
+        elif ch == "*":
+            star = True
+            if i + 1 < len(mod) and mod[i + 1] in MATERIALS:
+                material = mod[i + 1]
+                i += 2
+            else:
+                i += 1
+        else:
+            i += 1
+    return star, material, tilde
+
+
+def modifier_issue(mod: str) -> str | None:
+    """Return a description of an invalid modifier string, or ``None``."""
+    stars: List[str] = []
+    tildes = 0
+    i = 0
+    while i < len(mod):
+        ch = mod[i]
+        if ch == "~":
+            tildes += 1
+            i += 1
+        elif ch == "*":
+            if i + 1 < len(mod) and mod[i + 1] in MATERIALS:
+                stars.append(mod[i + 1])
+                i += 2
+            else:
+                stars.append("")
+                i += 1
+        else:
+            return f"unexpected modifier character {ch!r}"
+    materials = [s for s in stars if s]
+    if len(stars) > 1:
+        if materials and len(materials) != len(stars):
+            return "invalid modifier combination (generic '*' mixed with a material)"
+        if len(set(materials)) > 1:
+            names = ", ".join(f"'*{m}'" for m in materials)
+            return f"invalid modifier combination (conflicting materials {names})"
+        return "invalid modifier combination (repeated '*' texture)"
+    if tildes > 1:
+        return "repeated '~' modifier"
+    return None
+
+
+def format_mods(star: bool, material: str, tilde: bool) -> str:
+    """Canonical modifier string: material/``*`` first, then ``~``."""
+    if material:
+        out = "*" + material
+    elif star:
+        out = "*"
+    else:
+        out = ""
+    if tilde:
+        out += "~"
+    return out
+
+
+def split_sections(text: str) -> Tuple[str, str, List[str]]:
+    """Split into ``(size_part, palette_part, rest_parts)``; needs 3+ parts."""
     parts = [p.strip() for p in text.split("|")]
     if len(parts) < 3:
         raise LlmageParseError("expected three '|'-separated sections: S|P|D")
+    return parts[0], parts[1], parts[2:]
 
-    m = SIZE_RE.match(parts[0])
-    if not m:
-        raise LlmageParseError(f"invalid SIZE section: {parts[0]!r}")
-    w, h = int(m.group(1)), int(m.group(2))
-    if not (1 <= w <= MAX_GRID and 1 <= h <= MAX_GRID):
-        raise LlmageParseError(f"unsupported size {w}x{h}")
 
-    palette: dict = {}
-    pal_section = parts[1]
-    if pal_section[:2].lower() == "p:":
-        pal_section = pal_section[2:]
-    for item in pal_section.split(","):
+def parse_palette(pal_part: str) -> Dict[str, Tuple[int, int, int, int]]:
+    """Tolerant palette parser: valid ``letter=#hex`` entries, junk skipped."""
+    palette: Dict[str, Tuple[int, int, int, int]] = {}
+    s = pal_part.strip()
+    if s[:2].lower() == "p:":
+        s = s[2:]
+    for item in s.split(","):
         item = item.strip()
         if "=" not in item:
-            continue  # tolerate junk tokens
+            continue
         letter, _, color = item.partition("=")
-        letter = letter.strip()
-        color = color.strip()
+        letter, color = letter.strip(), color.strip()
         if len(letter) != 1 or not letter.isalpha():
             continue
         if not HEX_RE.match(color):
             continue
-        palette[letter] = hex_to_rgb(color)
+        palette[letter] = hex_to_rgba(color)
+    return palette
 
+
+def parse_macros(content: str) -> Dict[str, str]:
+    """Tolerant macro section parser (content after ``R:``)."""
+    macros: Dict[str, str] = {}
+    for entry in content.split(";"):
+        entry = entry.strip()
+        if not entry:
+            continue
+        name, sep, body = entry.partition("=")
+        name, body = name.strip(), body.strip()
+        if sep and MACRO_NAME_RE.match(name):
+            macros[name] = body
+    return macros
+
+
+def parse_document(text: Union[str, bytes, Path]) -> LlmageDoc:
+    """Parse a .llmage string (tolerantly) into a :class:`LlmageDoc`."""
+    raw = load_text(text)
+    size_part, pal_part, rest = split_sections(raw)
+
+    m = SIZE_RE.match(size_part)
+    if not m:
+        raise LlmageParseError(f"invalid SIZE section: {size_part!r}")
+    w, h = int(m.group(1)), int(m.group(2))
+    if not (1 <= w <= MAX_GRID and 1 <= h <= MAX_GRID):
+        raise LlmageParseError(f"unsupported size {w}x{h}")
+
+    palette = parse_palette(pal_part)
     if not palette:
         raise LlmageParseError("palette is empty or malformed")
 
-    return w, h, palette, "|".join(parts[2:])
-
-
-def iter_runs(row: str) -> Iterator[Tuple[int, str, str]]:
-    """Yield ``(count, letter, modifier)`` triples from left to right.
-
-    Normal runs ``<count><letter>[modifier]`` are matched first, so glued runs
-    (``4a8c4a``) decode correctly. Only when no normal run starts here is a
-    reversed token ``<letter><count>`` accepted as a repair. Junk is skipped.
-    """
-    pos, n = 0, len(row)
-    while pos < n:
-        m = TOKEN_RE.match(row, pos)
-        if m:
-            yield int(m.group(1)), m.group(2), m.group(3)
-            pos = m.end()
-            continue
-        m = REV_TOKEN_RE.match(row, pos)
-        if m:
-            yield int(m.group(2)), m.group(1), m.group(3)
-            pos = m.end()
-            continue
-        pos += 1
-
-
-def build_grid(w: int, h: int, palette: dict, data: str):
-    """Resolve frames' rows into ``(grid, star, tilde)`` arrays tolerantly."""
-    letters = list(palette)
-    letter_idx = {lt: i for i, lt in enumerate(letters)}
-
-    # colour used for unknown letters: nearest palette colour to mid-grey
-    fallback = min(
-        letters, key=lambda lt: sum((c - 128) ** 2 for c in palette[lt])
-    )
-    fb_idx = letter_idx[fallback]
-
-    grid = np.zeros((h, w), dtype=np.int64)
-    star = np.zeros((h, w), dtype=bool)
-    tilde = np.zeros((h, w), dtype=bool)
-
-    rows = strip_data_prefix(data).split("/")
-    prev = [fb_idx] * w
-    for y in range(h):
-        row = rows[y] if y < len(rows) else ""
-        line, line_star, line_tilde = [], [], []
-        for n, lt, mod in iter_runs(row):
-            if len(line) >= w:
-                break  # everything past the row width is trimmed anyway
-            if n <= 0:
-                n = 1
-            n = min(n, w - len(line))
-            idx = letter_idx.get(lt, fb_idx)
-            flag = mod or ""
-            line.extend([idx] * n)
-            line_star.extend([flag == "*"] * n)
-            line_tilde.extend([flag == "~"] * n)
-
-        # fix the row width (trim or pad) — no crash on 63/65 pixels
-        if len(line) > w:
-            line = line[:w]
-            line_star = line_star[:w]
-            line_tilde = line_tilde[:w]
+    macros: Dict[str, str] = {}
+    data_parts: List[str] = []
+    for part in rest:
+        if part[:2].upper() == "R:":
+            macros.update(parse_macros(part[2:]))
         else:
-            pad = w - len(line)
-            if line:
-                last, ls, lt2 = line[-1], line_star[-1], line_tilde[-1]
-            else:
-                last, ls, lt2 = (prev[0] if prev else fb_idx), False, False
-            line.extend([last] * pad)
-            line_star.extend([ls] * pad)
-            line_tilde.extend([lt2] * pad)
+            data_parts.append(part)
 
-        grid[y] = np.asarray(line, dtype=np.int64)
-        star[y] = np.asarray(line_star, dtype=bool)
-        tilde[y] = np.asarray(line_tilde, dtype=bool)
-        prev = line
-
-    return grid, star, tilde
+    data = strip_data_prefix("|".join(data_parts))
+    frames = [f.strip() for f in data.split(";")] if data else [""]
+    return LlmageDoc(width=w, height=h, palette=palette, frames=frames, macros=macros)

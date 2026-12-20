@@ -47,6 +47,15 @@ Modifiers (optional, one per run):
 - `~` after the letter → smooth gradient, soft edges: sky, water, shadows,
   fog. Example: `10a~`.
 
+Format 1.1 extensions (optional, backward compatible):
+- Material textures: `*g` grass, `*f` foliage, `*w` water, `*b` brick,
+  `*s` sky; combine with `~`, e.g. `6c*f~`.
+- Transparency: use 8-digit hex in the palette, e.g. `a=#87ceeb80`
+  (alpha `00` = transparent, `ff` = opaque).
+- Animation: separate frames with `;` in DATA (each frame has all rows).
+- Macros: after DATA add `|R:name=runs` and reference `@name` (or `N@name`
+  to repeat N times) inside rows to reuse recurring run sequences.
+
 Valid example (tree, 16×16):
 {TREE_EXAMPLE}
 

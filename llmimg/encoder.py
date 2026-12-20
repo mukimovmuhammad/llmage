@@ -23,6 +23,7 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 from PIL import Image
 
+from .macros import apply_macros
 from .quantize import DITHERS, QUANTIZERS, quantize
 
 __all__ = ["encode"]
@@ -191,7 +192,8 @@ def encode(image_path: Union[str, Path, Image.Image],
            max_chars: Optional[int] = None,
            dither: str = "none",
            quantizer: str = "mediancut",
-           seed: int = 0) -> str:
+           seed: int = 0,
+           macros: bool = False) -> str:
     """Encode an image into the .llmage text format.
 
     Args:
@@ -205,6 +207,8 @@ def encode(image_path: Union[str, Path, Image.Image],
         dither: ``none`` (default) or ``floyd`` (Floyd–Steinberg).
         quantizer: ``mediancut`` (default), ``kmeans`` (k-means++) or ``octree``.
         seed: RNG seed for the k-means++ initialisation (reproducible).
+        macros: when True, extract repeated run sequences into an ``R:`` macro
+            section (``@name`` / ``N@name``) if that shortens the output.
 
     Returns:
         The .llmage string, e.g.
@@ -251,6 +255,11 @@ def encode(image_path: Union[str, Path, Image.Image],
                 f"cannot fit .llmage into max_chars={max_chars} "
                 f"(smallest attempt: {len(smallest)} chars)"
             )
+
+    if macros:
+        with_macros = apply_macros(out)
+        if max_chars is None or len(with_macros) <= max_chars:
+            out = with_macros
 
     if save_to is not None:
         Path(save_to).write_text(out, encoding="utf-8")

@@ -1,66 +1,36 @@
-"""llmimg.validator — structural validation and canonical normalization."""
+"""llmimg.validator — structural validation for .llmage (format 1.1)."""
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
-from typing import List, Optional
-
-import numpy as np
+from typing import Dict, List, Optional, Set, Tuple
 
 from .format import (
     HEX_RE,
+    MACRO_NAME_RE,
+    MACRO_REF_RE,
     MAX_GRID,
-    REV_TOKEN_RE,
+    REV_HEAD_RE,
+    RUN_HEAD_RE,
     SIZE_RE,
-    TOKEN_RE,
-    build_grid,
+    hex_to_rgba,
     load_text,
-    parse_llmage,
-    rgb_to_hex,
+    modifier_issue,
+    parse_mods,
     strip_data_prefix,
 )
+from .normalizer import normalize
+from .report import ValidationReport
 
 __all__ = ["ValidationReport", "validate", "normalize"]
 
 MAX_ERRORS = 100
 
 
-@dataclass
-class ValidationReport:
-    """Result of :func:`validate`: facts, errors and warnings."""
-
-    ok: bool = False
-    width: Optional[int] = None
-    height: Optional[int] = None
-    colors: int = 0
-    rows: int = 0
-    runs: int = 0
-    chars: int = 0
-    errors: List[str] = field(default_factory=list)
-    warnings: List[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict:
-        return asdict(self)
-
-    def __bool__(self) -> bool:
-        return self.ok
-
-    def summary(self) -> str:
-        if self.width is None:
-            return f"INVALID ({len(self.errors)} errors)"
-        status = "OK" if self.ok else "FAIL"
-        return (
-            f"{status}: {self.width}x{self.height}, {self.colors} colours, "
-            f"{self.rows} rows, {self.runs} runs, {self.chars} chars"
-        )
-
-
 def validate(llmage_data) -> ValidationReport:
     """Check a .llmage payload and return a structured :class:`ValidationReport`."""
     text = load_text(llmage_data)
     report = ValidationReport(chars=len(text))
-    errors = report.errors
-    warnings = report.warnings
+    errors, warnings = report.errors, report.warnings
     truncated = False
 
     def err(msg: str) -> None:
@@ -71,9 +41,10 @@ def validate(llmage_data) -> ValidationReport:
             truncated = True
 
     parts = [p.strip() for p in text.split("|")]
-    w = h = None
-    palette: dict = {}
-    data = ""
+    w: Optional[int] = None
+    h: Optional[int] = None
+    palette: Dict[str, Tuple[int, int, int, int]] = {}
+    macro_bodies: Dict[str, str] = {}
 
     if len(parts) < 3:
         err("expected three '|'-separated sections: S|P|D")
@@ -110,87 +81,193 @@ def validate(llmage_data) -> ValidationReport:
                 warnings.append(
                     f"3-digit hex for {letter!r}: {color} (canonical is #rrggbb)"
                 )
-            palette[letter] = color
+            elif len(color) == 9 and color[-2:].lower() == "ff":
+                warnings.append(
+                    f"opaque alpha in {letter!r}: {color} (canonical is #rrggbb)"
+                )
+            palette[letter] = hex_to_rgba(color)
 
         if not palette:
             err("palette is empty or malformed")
 
-        data = strip_data_prefix("|".join(parts[2:]))
+        data_parts: List[str] = []
+        for part in parts[2:]:
+            if part[:2].upper() == "R:":
+                for entry in part[2:].split(";"):
+                    entry = entry.strip()
+                    if not entry:
+                        err("empty macro entry in R: section")
+                        continue
+                    name, sep, body = entry.partition("=")
+                    name, body = name.strip(), body.strip()
+                    if not sep or not MACRO_NAME_RE.match(name):
+                        err(f"bad macro definition: {entry[:40]!r}")
+                        continue
+                    if name in macro_bodies:
+                        err(f"duplicate macro {name!r}")
+                    if not body:
+                        err(f"macro {name!r} has empty body")
+                    macro_bodies[name] = body
+            else:
+                data_parts.append(part)
+
+    def scan(segment: str, ctx: str, is_row: bool) -> dict:
+        """Scan one row / macro body: runs, macro refs, letters and errors."""
+        direct = runs = 0
+        letters: Set[str] = set()
+        mats: Set[str] = set()
+        refs: List[Tuple[int, str]] = []
+        pos, delim, saw, last_comma = 0, True, False, False
+        while pos < len(segment):
+            ch = segment[pos]
+            if ch.isspace():
+                delim = True
+                pos += 1
+                continue
+            if ch == ",":
+                if not saw:
+                    err(f"{ctx}: empty run before ','")
+                delim, saw, last_comma = True, False, True
+                pos += 1
+                continue
+            m = MACRO_REF_RE.match(segment, pos)
+            if m:
+                if not delim:
+                    err(f"{ctx}: missing comma before {m.group(0)!r}")
+                count = int(m.group(1)) if m.group(1) else 1
+                name = m.group(2)
+                if count == 0:
+                    err(f"{ctx}: zero count in {m.group(0)!r}")
+                if name not in macro_bodies:
+                    err(f"{ctx}: undefined macro '@{name}'")
+                else:
+                    refs.append((count, name))
+                runs += 1
+                pos, delim, saw, last_comma = m.end(), False, True, False
+                continue
+            m = RUN_HEAD_RE.match(segment, pos)
+            if not m:
+                m = REV_HEAD_RE.match(segment, pos)
+            if m:
+                if not delim:
+                    err(f"{ctx}: missing comma before {m.group(0)!r}")
+                reversed_run = m.group(0)[0].isalpha()
+                if reversed_run:
+                    letter, count, mods = m.group(1), int(m.group(2)), m.group(3)
+                    fixed = f"{m.group(2)}{m.group(1)}{m.group(3)}"
+                    err(f"{ctx}: reversed run {m.group(0)!r} (expected {fixed!r})")
+                else:
+                    count, letter, mods = int(m.group(1)), m.group(2), m.group(3)
+                if count == 0:
+                    err(f"{ctx}: zero count in {m.group(0)!r}")
+                if letter not in palette:
+                    err(f"{ctx}: undefined palette letter {letter!r}")
+                else:
+                    letters.add(letter)
+                issue = modifier_issue(mods)
+                if issue:
+                    err(f"{ctx}: {issue} in {m.group(0)!r}")
+                _, material, _ = parse_mods(mods)
+                if material:
+                    mats.add(material)
+                direct += count
+                runs += 1
+                pos, delim, saw, last_comma = m.end(), False, True, False
+                continue
+            err(f"{ctx}: unexpected character {ch!r}")
+            pos, delim, last_comma = pos + 1, True, False
+        if last_comma:
+            err(f"{ctx}: trailing comma")
+        if is_row and runs == 0:
+            err(f"{ctx}: no runs")
+        return {"width": direct, "runs": runs, "letters": letters,
+                "refs": refs, "mats": mats}
+
+    macro_scan = {name: scan(body, f"macro {name!r}", False)
+                  for name, body in macro_bodies.items()}
+    resolved: Dict[str, Tuple[int, Set[str]]] = {}
+    cycles: Set[str] = set()
+
+    def resolve(name: str, stack: Tuple[str, ...] = ()) -> Tuple[int, Set[str]]:
+        if name in resolved:
+            return resolved[name]
+        if name in stack:
+            chain = " -> ".join(stack[stack.index(name):] + (name,))
+            if chain not in cycles:
+                cycles.add(chain)
+                err(f"macro cycle: {chain}")
+            return 0, set()
+        body = macro_scan.get(name)
+        if body is None:
+            return 0, set()
+        total, letters = body["width"], set(body["letters"])
+        for count, ref in body["refs"]:
+            if count and ref in macro_bodies:
+                rw, rl = resolve(ref, stack + (name,))
+                total += count * rw
+                letters |= rl
+        if not stack:
+            resolved[name] = (total, letters)
+        return total, letters
+
+    for name in macro_bodies:
+        resolve(name)
 
     report.width, report.height = w, h
     report.colors = len(palette)
+    report.macros = len(macro_bodies)
+    report.has_alpha = any(c[3] < 255 for c in palette.values())
+
+    data = strip_data_prefix("|".join(data_parts)) if len(parts) >= 3 else ""
+    frames = [f.strip() for f in data.split(";")] if data else []
+    report.frames = len(frames)
 
     if w is not None and h is not None and len(parts) >= 3:
-        rows = data.split("/") if data else []
-        report.rows = len(rows)
+        used_letters: Set[str] = set()
+        used_macros: Set[str] = set()
+        row_mats: Set[str] = set()
+        run_total = row_count = 0
         if not data:
             err("missing DATA section")
-        elif len(rows) != h:
-            err(f"expected {h} rows, got {len(rows)}")
+        multi = len(frames) > 1
+        for fi, frame_text in enumerate(frames):
+            prefix = f"frame {fi + 1} " if multi else ""
+            rows = frame_text.split("/") if frame_text else []
+            row_count += len(rows)
+            if len(rows) != h:
+                err(f"{prefix}expected {h} rows, got {len(rows)}")
+            for y, row in enumerate(rows[:h]):
+                ctx = f"{prefix}row {y + 1}"
+                info = scan(row, ctx, True)
+                run_total += info["runs"]
+                used_letters |= info["letters"]
+                row_mats |= info["mats"]
+                total = info["width"]
+                for count, ref in info["refs"]:
+                    used_macros.add(ref)
+                    rw, rl = resolved.get(ref, (0, set()))
+                    if count:
+                        total += count * rw
+                        used_letters |= rl
+                if info["runs"] and total != w:
+                    err(f"{ctx}: width {total} != {w}")
+        report.rows, report.runs = row_count, run_total
 
-        used: set = set()
-        run_total = 0
-        for y, row in enumerate(rows[:h]):
-            total, row_runs = 0, 0
-            pos, delim = 0, True
-            saw_token, last_comma = False, False
-            while pos < len(row):
-                ch = row[pos]
-                if ch.isspace():
-                    delim = True
-                    pos += 1
-                    continue
-                if ch == ",":
-                    if not saw_token:
-                        err(f"row {y + 1}: empty run before ','")
-                    delim, saw_token, last_comma = True, False, True
-                    pos += 1
-                    continue
-                m = TOKEN_RE.match(row, pos)
-                if m:
-                    if not delim:
-                        err(f"row {y + 1}: missing comma before {m.group(0)!r}")
-                    count, letter = int(m.group(1)), m.group(2)
-                    if count == 0:
-                        err(f"row {y + 1}: zero count in {m.group(0)!r}")
-                    if letter not in palette:
-                        err(f"row {y + 1}: undefined palette letter {letter!r}")
-                    else:
-                        used.add(letter)
-                    total += count
-                    row_runs += 1
-                    pos, delim, saw_token, last_comma = m.end(), False, True, False
-                    continue
-                m = REV_TOKEN_RE.match(row, pos)
-                if m:
-                    if not delim:
-                        err(f"row {y + 1}: missing comma before {m.group(0)!r}")
-                    fixed = f"{m.group(2)}{m.group(1)}{m.group(3)}"
-                    err(f"row {y + 1}: reversed run {m.group(0)!r} (expected {fixed!r})")
-                    count, letter = int(m.group(2)), m.group(1)
-                    if count == 0:
-                        err(f"row {y + 1}: zero count in {m.group(0)!r}")
-                    if letter not in palette:
-                        err(f"row {y + 1}: undefined palette letter {letter!r}")
-                    else:
-                        used.add(letter)
-                    total += count
-                    row_runs += 1
-                    pos, delim, saw_token, last_comma = m.end(), False, True, False
-                    continue
-                err(f"row {y + 1}: unexpected character {ch!r}")
-                pos, delim, last_comma = pos + 1, True, False
-            if last_comma:
-                err(f"row {y + 1}: trailing comma")
-            if row_runs == 0:
-                err(f"row {y + 1}: no runs")
-            elif total != w:
-                err(f"row {y + 1}: width {total} != {w}")
-            run_total += row_runs
-        report.runs = run_total
-
-        if palette and used:
-            unused = [lt for lt in palette if lt not in used]
+        reachable: Set[str] = set()
+        pending = list(used_macros)
+        while pending:
+            name = pending.pop()
+            if name in reachable or name not in macro_scan:
+                continue
+            reachable.add(name)
+            row_mats |= macro_scan[name]["mats"]
+            pending.extend(ref for _c, ref in macro_scan[name]["refs"])
+        report.materials = sorted(row_mats)
+        unused_macros = [name for name in macro_bodies if name not in reachable]
+        if unused_macros:
+            warnings.append("unused macros: " + ", ".join(unused_macros))
+        if palette and used_letters:
+            unused = [lt for lt in palette if lt not in used_letters]
             if unused:
                 warnings.append("unused palette letters: " + "".join(unused))
 
@@ -198,41 +275,3 @@ def validate(llmage_data) -> ValidationReport:
         errors.append(f"… more than {MAX_ERRORS} errors, output truncated")
     report.ok = not report.errors
     return report
-
-
-def normalize(llmage_data) -> str:
-    """Re-emit a canonical single-line .llmage string.
-
-    Repairs match :func:`llmimg.decode`: glued/reversed runs, wrong widths,
-    missing rows and unknown letters. Unused palette entries are dropped and
-    runs are comma-separated, merged and width-accurate.
-    """
-    w, h, palette, raw = parse_llmage(llmage_data)
-    grid, star, tilde = build_grid(w, h, palette, raw)
-    letters = list(palette)
-    used_idx = sorted(int(i) for i in np.unique(grid))
-    letter_of = {i: letters[i] for i in used_idx}
-
-    rows = []
-    for y in range(h):
-        toks = []
-        x = 0
-        while x < w:
-            idx = int(grid[y, x])
-            s, t = bool(star[y, x]), bool(tilde[y, x])
-            x0 = x
-            while (
-                x < w
-                and int(grid[y, x]) == idx
-                and bool(star[y, x]) == s
-                and bool(tilde[y, x]) == t
-            ):
-                x += 1
-            mod = ("*" if s else "") + ("~" if t else "")
-            toks.append(f"{x - x0}{letter_of[idx]}{mod}")
-        rows.append(",".join(toks))
-
-    pal_str = ",".join(
-        f"{letters[i]}={rgb_to_hex(palette[letters[i]])}" for i in used_idx
-    )
-    return f"S:{w}x{h}|P:{pal_str}|{'/'.join(rows)}"
