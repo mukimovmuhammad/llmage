@@ -48,7 +48,7 @@ image format with best-in-class tooling.
 
 - **MCP server** exposing `encode`, `decode`, `validate`, `get_prompt` to
   Claude Desktop, Cursor, OpenCode and other MCP clients.
-- Ready-made agent skills / prompt packs (see `.opencode/skills/llmage/SKILL.md`).
+- Ready-made agent skills / prompt packs (see `.opencode/skills/llimage/SKILL.md`).
 - **Web playground** (Pyodide/WASM): photo → text, text → PNG, shareable URLs,
   live validation, gallery of examples.
 - Editor support: syntax highlighting, linting and live preview for

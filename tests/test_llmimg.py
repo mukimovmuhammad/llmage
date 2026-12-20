@@ -78,7 +78,7 @@ def _check_canonical(data: str):
 # ---------------------------------------------------------------------------
 
 def test_version():
-    assert llmimg.__version__ == "0.1.2"
+    assert llmimg.__version__ == "0.1.3"
 
 
 def test_roundtrip_shape_and_palette():

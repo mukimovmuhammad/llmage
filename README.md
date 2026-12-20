@@ -155,10 +155,30 @@ Rendered result: [`img.png`](img.png).
 
 ---
 
+## AI skill (`@llimage`)
+
+In this repository, `.opencode/skills/llimage/SKILL.md` is a universal skill
+for OpenCode and other AI agents (Claude, ChatGPT, Cursor, Gemini): format
+rules, verified examples, workflows, troubleshooting and a copy-paste
+universal prompt. Install it for all OpenCode projects:
+
+```bash
+cp -r .opencode/skills/llimage ~/.config/opencode/skills/
+```
+
+Then mention `@llimage` in a prompt. Outside OpenCode, paste the skill's
+"Universal prompt" section into your AI and render the result with
+`llmimg.decode(...)`. After `pip install llmimg`, the same format rules are
+available from `llmimg.get_prompt()`.
+
+---
+
 ## Project layout
 
 ```
 llmimg/
+├── .opencode/
+│   └── skills/llimage/SKILL.md  # universal @llimage skill
 ├── llmimg/
 │   ├── __init__.py   # encode(), decode(), get_prompt(), __version__
 │   ├── encoder.py    # photo → text (quantize + texture/gradient classify + RLE)
@@ -193,9 +213,10 @@ python -m pytest tests
 
 ### Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). **0.1.2** fixes comma-less run parsing,
-comma-safe encoder output and palette padding (`IndexError`), and adds
-artwork tests.
+See [CHANGELOG.md](CHANGELOG.md). **0.1.3** adds the human-readable
+`img.llmage` example and the universal `@llimage` skill; **0.1.2** fixed
+comma-less run parsing, comma-safe encoder output and palette padding
+(`IndexError`).
 
 ### Roadmap
 
@@ -206,6 +227,7 @@ artwork tests.
 - [x] 17 prompt styles in `get_prompt`
 - [x] Regression + artwork tests (`tests/`)
 - [x] Human-readable multi-line `.llmage` example (`img.llmage`)
+- [x] Universal `@llimage` skill for any AI
 - [ ] CLI + `validate()` / `normalize()` helpers
 - [ ] GitHub Actions CI and automated PyPI releases
 - [ ] More in [docs/IDEAS.md](docs/IDEAS.md)
