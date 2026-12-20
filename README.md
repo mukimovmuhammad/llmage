@@ -110,6 +110,41 @@ verified reference examples (tree, landscape). Styles: `realistic` (default),
 `watercolor`, `cartoon`, `fantasy`, `surreal`, `noir`, `pastel`, `lowpoly`,
 `3d_render`, `vaporwave`, `gaming`.
 
+### `llmimg.validate(llmage_data) -> ValidationReport`
+
+Checks structure and returns a structured report: `ok`, `width`, `height`,
+`colors`, `rows`, `runs`, `chars`, `errors`, `warnings` (`to_dict()` for JSON,
+`summary()` for a one-liner). Errors cover bad S/P sections, wrong row count
+or row sums, undefined letters, bad/zero counts, glued runs, reversed tokens
+and junk. Warnings cover unused palette letters, 3-digit hex and a missing
+`P:` prefix.
+
+### `llmimg.normalize(llmage_data) -> str`
+
+Repairs common LLM mistakes (glued or reversed runs, wrong widths, missing
+rows, unknown letters), drops unused palette entries and re-emits a canonical
+comma-separated one-line `.llmage` string. Invalid headers raise
+`LlmageParseError`.
+
+---
+
+## CLI
+
+Installed as `llmimg` (or `python -m llmimg`):
+
+```bash
+llmimg encode photo.jpg -o photo.llmage --size 64x64 --colors 16
+llmimg decode photo.llmage -o photo.png --upscale 8 --seed 7
+llmimg validate photo.llmage            # --json for machine-readable output
+llmimg normalize broken.llmage -o fixed.llmage   # '-' reads stdin; --check
+llmimg info photo.llmage                # grid / colours / runs / chars / ~tokens
+llmimg prompt --style anime -o prompt.txt
+```
+
+Exit codes: `0` success, `1` invalid `.llmage` / processing error, `2` usage
+or I/O error. `validate` accepts several files (or `-` for stdin) and returns
+`1` if any fails.
+
 ---
 
 ## Gallery & examples
@@ -180,9 +215,13 @@ llmimg/
 ├── .opencode/
 │   └── skills/llimage/SKILL.md  # universal @llimage skill
 ├── llmimg/
-│   ├── __init__.py   # encode(), decode(), get_prompt(), __version__
+│   ├── __init__.py   # encode(), decode(), get_prompt(), validate(), normalize()
+│   ├── __main__.py   # python -m llmimg
+│   ├── format.py     # shared tolerant parser: S/P/D, runs, grid building
 │   ├── encoder.py    # photo → text (quantize + texture/gradient classify + RLE)
-│   ├── decoder.py    # text → photo (tolerant scanner + procedural render)
+│   ├── decoder.py    # text → photo (procedural render)
+│   ├── validator.py  # validate(), normalize(), ValidationReport
+│   ├── cli.py        # command-line interface
 │   └── prompts.py    # system instructions & examples for LLMs
 ├── img.llmage        # 512×512 sunset, human-readable multi-line example
 ├── img.png
@@ -228,7 +267,7 @@ comma-less run parsing, comma-safe encoder output and palette padding
 - [x] Regression + artwork tests (`tests/`)
 - [x] Human-readable multi-line `.llmage` example (`img.llmage`)
 - [x] Universal `@llimage` skill for any AI
-- [ ] CLI + `validate()` / `normalize()` helpers
+- [x] CLI + `validate()` / `normalize()` helpers
 - [ ] GitHub Actions CI and automated PyPI releases
 - [ ] More in [docs/IDEAS.md](docs/IDEAS.md)
 

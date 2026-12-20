@@ -14,8 +14,8 @@ TREE_EXAMPLE = (
 LANDSCAPE_EXAMPLE = (
     "S:24x12|P:a=#a8d8f0,b=#cfe8f8,c=#f4d03f,d=#6b8e6b,"
     "e=#3f6a3f,f=#7a5230,g=#d2b48c|"
-    "24a~/24a~/10a~,4c,10a~/8a~,1c,6c,1c,8a~/6b~,12d,6b~/4b~,16d,4b~/"
-    "2b~,8e,4e,8e,2b~/1b~,22e,1b~/24f/6f,12g,6f/2f,6g,8g,6g,2f/24f"
+    "24a~/24a~/10a~,4c,10a~/8a~,8c,8a~/6b~,12d,6b~/4b~,16d,4b~/"
+    "2b~,20e,2b~/1b~,22e,1b~/24f/6f,12g,6f/2f,20g,2f/24f"
 )
 
 FORMAT_RULES = f"""\

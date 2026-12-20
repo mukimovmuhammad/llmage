@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0 — Unreleased
+
+### Added
+
+- **`validate()` / `normalize()`** (`llmimg/validator.py`) — structured
+  `ValidationReport` (errors, warnings, stats) and a canonical re-emitter that
+  repairs glued/reversed runs, widths, missing rows and trims unused palette
+  entries.
+- **CLI** — `llmimg` / `python -m llmimg` with `encode`, `decode`, `validate`
+  (`--json`), `normalize` (`-o`, `--check`, stdin via `-`), `info` and
+  `prompt`; console script registered in `pyproject.toml`.
+- Shared parser moved to `llmimg/format.py`; tolerant grid builder now caps
+  run counts to the row width (no memory blow-up on giant counts).
+- `LANDSCAPE_EXAMPLE` in prompts is now fully merged/canonical.
+
 ## 0.1.3 — 2026-12-20
 
 ### Added
