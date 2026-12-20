@@ -125,6 +125,28 @@ def _near(a, b, tol: int = 45) -> bool:
     return max(abs(int(a[i]) - int(b[i])) for i in range(3)) <= tol
 
 
+def assert_images_close(
+    a: Image.Image,
+    b: Image.Image,
+    max_mean: float = 0.6,
+    max_diff: int = 10,
+) -> None:
+    """Compare two rendered images with a small cross-platform tolerance.
+
+    ``Image.resize(BICUBIC)`` can differ by 1–3 RGB levels between Pillow
+    builds/platforms (e.g. macOS arm64 vs x86_64), so checked-in reference
+    PNGs are compared statistically: the mean channel difference must be tiny
+    and no single pixel may differ wildly. Real rendering bugs (wrong palette,
+    shifted rows, broken textures) fail this easily.
+    """
+    aa = np.asarray(a.convert("RGB")).astype(np.int16)
+    bb = np.asarray(b.convert("RGB")).astype(np.int16)
+    assert aa.shape == bb.shape, f"shape mismatch {aa.shape} != {bb.shape}"
+    diff = np.abs(aa - bb)
+    assert diff.mean() <= max_mean, f"mean pixel diff {diff.mean():.4f} > {max_mean}"
+    assert diff.max() <= max_diff, f"max pixel diff {diff.max()} > {max_diff}"
+
+
 # ---------------------------------------------------------------------------
 # Gallery artwork: structure, rendering, checked-in PNG
 # ---------------------------------------------------------------------------
@@ -225,7 +247,7 @@ def test_multiline_sunset_example():
     im = llmimg.decode(text, upscale=1, output_path=None, seed=7)
     png = Image.open(ROOT / "img.png").convert("RGB")
     assert im.size == png.size == (512, 512)
-    assert np.array_equal(np.asarray(im), np.asarray(png))
+    assert_images_close(im, png)
     assert _unique_colors(im) > 1000
 
     # warm sun, purple night sky, orange water
@@ -240,4 +262,5 @@ def test_sunset_generator_recreates_example(tmp_path):
     assert llm == (ROOT / "img.llmage").read_text(encoding="utf-8")
     gen_png = Image.open(tmp_path / "img.png").convert("RGB")
     ref_png = Image.open(ROOT / "img.png").convert("RGB")
-    assert np.array_equal(np.asarray(gen_png), np.asarray(ref_png))
+    assert gen_png.size == ref_png.size == (512, 512)
+    assert_images_close(gen_png, ref_png)
