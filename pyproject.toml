@@ -30,6 +30,7 @@ dependencies = [
 
 [project.scripts]
 llmimg = "llmimg.cli:main"
+llmimg-mcp = "llmimg.mcp_server:main"
 
 [project.urls]
 Homepage = "https://github.com/mukimovmuhammad/llmage"
@@ -38,3 +39,6 @@ Tracker = "https://github.com/mukimovmuhammad/llmage/issues"
 
 [tool.setuptools]
 packages = ["llmimg"]
+
+[tool.setuptools.package-data]
+llmimg = ["web/*"]

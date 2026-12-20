@@ -1,0 +1,72 @@
+{
+  "llmimg document": {
+    "prefix": "llmimg",
+    "description": ".llmage header skeleton (S | P | D)",
+    "body": [
+      "S:${1:64}x${2:64}|P:${3:a=#87ceeb,b=#2d5a27}|${4:rows}"
+    ]
+  },
+  "llmimg tree example": {
+    "prefix": "llmimg-tree",
+    "description": "Verified 16x16 tree example",
+    "body": [
+      "S:16x16|P:a=#87ceeb,b=#2d5a27,c=#7cb342,d=#4a3520,e=#4caf50|16a/16a/16a/5a,6c,5a/4a,8c,4a/3a,10c,3a/2a,12c,2a/1a,14c,1a/1a,6c,2b,6c,1a/1a,6c,2b,6c,1a/1a,14c,1a/2a,12c,2a/4a,8c,4a/7a,2d,7a/7a,2d,7a/16e"
+    ]
+  },
+  "llmimg landscape example": {
+    "prefix": "llmimg-landscape",
+    "description": "Verified 24x12 landscape example with ~ gradients",
+    "body": [
+      "S:24x12|P:a=#a8d8f0,b=#cfe8f8,c=#f4d03f,d=#6b8e6b,e=#3f6a3f,f=#7a5230,g=#d2b48c|24a~/24a~/10a~,4c,10a~/8a~,8c,8a~/6b~,12d,6b~/4b~,16d,4b~/2b~,20e,2b~/1b~,22e,1b~/24f/6f,12g,6f/2f,20g,2f/24f"
+    ]
+  },
+  "llmimg material run": {
+    "prefix": "llmimg-material",
+    "description": "Run with a material modifier (grass/foliage/water/brick/sky)",
+    "body": [
+      "${1:8}${2:c}*${3|g,f,w,b,s|}"
+    ]
+  },
+  "llmimg textured run": {
+    "prefix": "llmimg-run",
+    "description": "Run with * (texture) or ~ (smooth gradient)",
+    "body": [
+      "${1:8}${2:a}${3:*}${4:}"
+    ]
+  },
+  "llmimg smooth+material run": {
+    "prefix": "llmimg-run-gs",
+    "description": "Combined material and smooth modifiers, e.g. 6c*f~",
+    "body": [
+      "${1:6}${2:c}*${3:f}~"
+    ]
+  },
+  "llmimg alpha colour": {
+    "prefix": "llmimg-alpha",
+    "description": "Palette entry with 8-digit hex alpha (#rrggbbaa)",
+    "body": [
+      "${1:c}=#${2:ffcc00}${3:80}"
+    ]
+  },
+  "llmimg animation frames": {
+    "prefix": "llmimg-anim",
+    "description": "Animated .llmage skeleton with two frames separated by ;",
+    "body": [
+      "S:${1:8}x${2:8}|P:${3:a=#ff0000,b=#00ff00}|${4:8a/8a/8a/8a/8a/8a/8a/8a};${5:8b/8b/8b/8b/8b/8b/8b/8b}"
+    ]
+  },
+  "llmimg macro definition": {
+    "prefix": "llmimg-macro",
+    "description": "Trailing R: macro section",
+    "body": [
+      "|R:${1:m1}=${2:2a,2b}"
+    ]
+  },
+  "llmimg macro reference": {
+    "prefix": "llmimg-ref",
+    "description": "Macro reference @name or N@name",
+    "body": [
+      "${1:2}@${2:m1}"
+    ]
+  }
+}

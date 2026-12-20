@@ -1,0 +1,67 @@
+{
+  "name": "llmimg-llmage",
+  "displayName": "llmimg — .llmage language support",
+  "description": "Syntax highlighting, snippets and language configuration for .llmage text images (llmimg format 1.1).",
+  "version": "0.2.0",
+  "publisher": "mukimovmuhammad",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "keywords": [
+    "llmimg",
+    "llmage",
+    "llm",
+    "image",
+    "text format"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mukimovmuhammad/llmage.git",
+    "directory": "editors/vscode"
+  },
+  "activationEvents": [
+    "onLanguage:llmimg"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "llmimg",
+        "aliases": [
+          "llmimg",
+          "LLMage",
+          ".llmage"
+        ],
+        "extensions": [
+          ".llmage"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "llmimg",
+        "scopeName": "source.llmimg",
+        "path": "./syntaxes/llmimg.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "llmimg",
+        "path": "./snippets/llmimg.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "llmimg.openPlayground",
+        "title": "llmimg: Open web playground",
+        "category": "llmimg"
+      }
+    ]
+  }
+}

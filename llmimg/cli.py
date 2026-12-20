@@ -8,14 +8,8 @@ import sys
 from pathlib import Path
 
 from . import (
-    __version__,
-    decode,
-    decode_animation,
-    encode,
-    encode_animation,
-    get_prompt,
-    normalize,
-    validate,
+    __version__, decode, decode_animation, encode, encode_animation,
+    get_prompt, normalize, validate,
 )
 from .format import LlmageParseError
 from .prompts import STYLE_DESCRIPTORS
@@ -197,6 +191,19 @@ def _cmd_info(args) -> int:
     return 0 if report.ok else 1
 
 
+def _cmd_web(args) -> int:
+    from .playground import serve
+
+    serve(host=args.host, port=args.port, open_browser=not args.no_browser)
+    return 0
+
+
+def _cmd_mcp(args) -> int:
+    from .mcp_server import main as mcp_main
+
+    return mcp_main()
+
+
 def _cmd_prompt(args) -> int:
     prompt = get_prompt(args.style)
     if args.output:
@@ -270,6 +277,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--style", default="realistic", choices=sorted(STYLE_DESCRIPTORS))
     p.add_argument("-o", "--output")
     p.set_defaults(func=_cmd_prompt)
+
+    p = sub.add_parser("web", help="launch the local web playground")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--no-browser", action="store_true")
+    p.set_defaults(func=_cmd_web)
+
+    p = sub.add_parser("mcp", help="run the MCP stdio server")
+    p.set_defaults(func=_cmd_mcp)
     return parser
 
 

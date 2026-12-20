@@ -31,8 +31,6 @@ img = llmimg.decode("photo.llmage", upscale=8, output_path="result.png")
 prompt = llmimg.get_prompt(style="realistic")
 ```
 
----
-
 ## The .llmage format
 
 A single line with three sections separated by `|`:
@@ -73,8 +71,6 @@ Example (tree, 16×16):
 ```
 S:16x16|P:a=#87ceeb,b=#2d5a27,c=#7cb342,d=#4a3520,e=#4caf50|16a/16a/16a/5a,6c,5a/4a,8c,4a/3a,10c,3a/2a,12c,2a/1a,14c,1a/1a,6c,2b,6c,1a/1a,6c,2b,6c,1a/1a,14c,1a/2a,12c,2a/4a,8c,4a/7a,2d,7a/7a,2d,7a/16e
 ```
-
----
 
 ## API
 
@@ -166,8 +162,6 @@ rows, unknown letters), expands macros, drops unused palette entries and
 re-emits a canonical comma-separated one-line `.llmage` string (canonical
 modifiers, alpha hex, `;` frames). Invalid headers raise `LlmageParseError`.
 
----
-
 ## CLI
 
 Installed as `llmimg` (also `python -m llmimg`):
@@ -188,7 +182,14 @@ llmimg prompt --style anime -o prompt.txt
 Exit codes: `0` success, `1` invalid `.llmage` / processing error, `2` usage
 or I/O error. Full flags and examples: [docs/CLI.md](docs/CLI.md).
 
----
+## Web playground, MCP & VS Code
+
+`llmimg web` serves the local playground (`llmimg/web/`, http://127.0.0.1:8000/):
+live validation, normalize, PNG/RGBA/GIF rendering, image → `.llmage` encoding
+with budget/dither/quantizers/macros, examples and gallery (`web/README.md`).
+`llmimg-mcp` (or `llmimg mcp`) is a stdio MCP server exposing `encode`,
+`decode`, `validate`, `normalize`, `get_prompt` (see [docs/MCP.md](docs/MCP.md)).
+`editors/vscode/` adds `.llmage` highlighting, snippets and a playground command.
 
 ## Gallery & examples
 
@@ -255,23 +256,20 @@ available from `llmimg.get_prompt()`.
 ```
 llmimg/
 ├── .opencode/skills/llimage/SKILL.md  # universal @llimage skill
-├── llmimg/
-│   ├── __init__.py   # encode/decode (+animation), get_prompt, validate, normalize
-│   ├── format.py / grid.py  # tolerant S/P/D + R: parser, macro expansion, grids
-│   ├── encoder.py / animation.py  # photo / animation → text (RLE + classify)
-│   ├── decoder.py / textures.py  # text → photo (materials, alpha, render)
-│   ├── validator.py / normalizer.py / report.py  # validate(), normalize()
-│   ├── macros.py     # automatic R: macro extraction
-│   ├── cli.py        # command-line interface
-│   └── prompts.py    # system instructions & examples for LLMs
+├── llmimg/            # format.py, grid.py, encoder.py, animation.py,
+│                      # decoder.py, textures.py, validator.py, normalizer.py,
+│                      # report.py, macros.py, quantize.py, quality.py,
+│                      # examples.py, playground.py, mcp_tools.py,
+│                      # mcp_server.py, cli.py, prompts.py
+├── llmimg/web/        # playground UI (index.html, app.js, style.css)
+├── editors/vscode/    # .llmage syntax highlighting, snippets, playground command
 ├── img.llmage + img.png  # 512×512 sunset, human-readable multi-line example
-├── examples/         # demo.py, generators/, gallery/ (cat, house, tree)
-├── tests/            # pytest: API, regressions, artwork, format 1.1, CLI
-├── docs/             # TECH_SPEC_RU, CLI, PUBLISHING, IDEAS
+├── examples/          # demo.py, generators/, gallery/ (cat, house, tree)
+├── tests/             # pytest: API, artwork, format 1.1, CLI, web, MCP, editors
+├── docs/              # TECH_SPEC_RU, CLI, MCP, PUBLISHING, IDEAS
+├── web/README.md      # playground guide & HTTP API
 ├── CHANGELOG.md / pyproject.toml / README.md
 ```
-
----
 
 ## Development
 

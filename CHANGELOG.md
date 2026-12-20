@@ -47,6 +47,18 @@
   - CLI: `encode --macros`, `decode --frame`, `--animation`, `--duration`,
     new `encode-anim` command; `info`/`validate` show frames, alpha, materials.
   - `get_prompt()` / `FORMAT_RULES` describe the 1.1 extensions.
+- **Web playground** — `llmimg web` serves `llmimg/web/` (bundled as package
+  data) via stdlib `http.server`: live validation, normalize, PNG/RGBA/GIF
+  rendering, image → `.llmage` encoding with budget/dither/quantizers/macros,
+  built-in format-1.1 examples and gallery (`web/README.md`, JSON API).
+- **MCP server** — `llmimg-mcp`, `llmimg mcp`, `python -m llmimg.mcp_server`:
+  stdio JSON-RPC 2.0 without an SDK; tools `encode`, `decode`, `validate`,
+  `normalize`, `get_prompt` returning text/image content (`llmimg/mcp_tools.py`,
+  `docs/MCP.md`).
+- **VS Code extension** — `editors/vscode/`: TextMate grammar for format 1.1
+  (sections, palette/hex, runs, materials, macro defs/refs, separators,
+  reversed-run errors), snippets, language configuration and
+  `llmimg: Open web playground` command.
 
 ## 0.1.3 — 2026-12-20
 

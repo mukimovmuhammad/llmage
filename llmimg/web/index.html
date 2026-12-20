@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>llmimg playground — .llmage viewer, validator, encoder</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>llmimg <span>playground</span></h1>
+      <p class="sub">Paste <code>.llmage</code> text, validate it, render it, or encode an image into text.</p>
+    </div>
+    <div class="header-actions">
+      <select id="example-select" title="Load an example"></select>
+      <a id="source-link" class="button ghost" href="https://github.com/mukimovmuhammad/llmage" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel editor-panel">
+      <div class="panel-head">
+        <h2>Text / .llmage</h2>
+        <span id="char-count" class="muted">0 chars · ~0 tokens</span>
+      </div>
+      <textarea id="editor" spellcheck="false" autocomplete="off"
+        placeholder="S:16x16|P:a=#87ceeb,b=#2d5a27|16a/16a/..."></textarea>
+      <div class="row text-actions">
+        <button id="validate-btn" class="ghost">Validate</button>
+        <button id="normalize-btn" class="ghost">Normalize</button>
+        <button id="decode-btn" class="primary">Decode → PNG</button>
+        <button id="play-btn" class="ghost" disabled>Play animation (GIF)</button>
+      </div>
+
+      <div class="options-grid">
+        <label>Upscale
+          <input id="opt-upscale" type="number" min="1" max="32" value="8">
+        </label>
+        <label>Seed
+          <input id="opt-seed" type="number" placeholder="random">
+        </label>
+        <label>Frame
+          <input id="opt-frame" type="number" value="0" min="0">
+        </label>
+        <label class="check">
+          <input id="opt-macros" type="checkbox"> Macros on encode
+        </label>
+      </div>
+
+      <hr>
+
+      <h2>Encode image → .llmage</h2>
+      <div class="row encode-row">
+        <input id="file-input" type="file" accept="image/*">
+        <button id="encode-btn" class="primary">Encode</button>
+      </div>
+      <div class="options-grid">
+        <label>Size
+          <select id="opt-size">
+            <option>32x32</option><option selected>64x64</option>
+            <option>96x96</option><option>128x128</option>
+          </select>
+        </label>
+        <label>Colours
+          <input id="opt-colors" type="number" min="1" max="52" value="16">
+        </label>
+        <label>Max chars
+          <input id="opt-max-chars" type="number" min="50" placeholder="no limit">
+        </label>
+        <label>Dither
+          <select id="opt-dither"><option value="none">none</option><option value="floyd">floyd</option></select>
+        </label>
+        <label>Quantizer
+          <select id="opt-quantizer">
+            <option value="mediancut">mediancut</option>
+            <option value="kmeans">kmeans</option>
+            <option value="octree">octree</option>
+          </select>
+        </label>
+        <label>Palette seed
+          <input id="opt-palette-seed" type="number" value="0">
+        </label>
+      </div>
+    </section>
+
+    <section class="panel preview-panel">
+      <div class="panel-head">
+        <h2>Preview</h2>
+        <div class="row">
+          <a id="download-link" class="button ghost disabled" download="llmimg.png" href="#">Download</a>
+        </div>
+      </div>
+      <div class="preview-box">
+        <img id="preview" alt="Decoded .llmage preview">
+        <div id="preview-placeholder" class="placeholder">
+          Decoded image appears here. Decode needs the local server
+          (<code>llmimg web</code>).
+        </div>
+      </div>
+
+      <h2>Validation</h2>
+      <div id="status-line" class="status muted">Paste some .llmage text to begin.</div>
+      <div id="stats" class="stats"></div>
+      <div id="errors" class="messages"></div>
+      <div id="warnings" class="messages"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Format 1.1: materials <code>*g *f *w *b *s</code>, alpha <code>#rrggbbaa</code>, frames <code>;</code>, macros <code>R:name=…</code>.</span>
+    <span>CLI: <code>llmimg web</code> · <code>llmimg validate</code> · <code>llmimg decode</code> · <code>llmimg encode</code></span>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "llmimg",
+  "scopeName": "source.llmimg",
+  "patterns": [
+    { "include": "#sections" },
+    { "include": "#palette" },
+    { "include": "#macros" },
+    { "include": "#modifiers" },
+    { "include": "#runs" },
+    { "include": "#macro-ref" },
+    { "include": "#separators" },
+    { "include": "#invalid" }
+  ],
+  "repository": {
+    "sections": {
+      "patterns": [
+        {
+          "name": "keyword.control.section.llmimg",
+          "match": "(?:^|[|;])\\s*(S|P|D|R)(?=:)"
+        },
+        {
+          "name": "constant.numeric.size.llmimg",
+          "match": "(?<=S:)\\s*\\d+\\s*x\\s*\\d+"
+        }
+      ]
+    },
+    "palette": {
+      "patterns": [
+        {
+          "name": "meta.palette.entry.llmimg",
+          "match": "\\b([A-Za-z])(=)(#[0-9a-fA-F]{3,8})\\b",
+          "captures": {
+            "1": { "name": "variable.other.palette-letter.llmimg" },
+            "2": { "name": "keyword.operator.assignment.llmimg" },
+            "3": { "name": "constant.other.color.rgb-value.llmimg" }
+          }
+        }
+      ]
+    },
+    "macros": {
+      "patterns": [
+        {
+          "name": "meta.macro.definition.llmimg",
+          "match": "([A-Za-z_][A-Za-z0-9_]*)(=)(?=[^|;\\s]*[0-9A-Za-z])",
+          "captures": {
+            "1": { "name": "entity.name.function.macro.llmimg" },
+            "2": { "name": "keyword.operator.assignment.llmimg" }
+          }
+        }
+      ]
+    },
+    "runs": {
+      "patterns": [
+        {
+          "name": "meta.run.llmimg",
+          "match": "\\b(\\d+)([A-Za-z])((?:\\*(?:[gfwbs])?|~)*)",
+          "captures": {
+            "1": { "name": "constant.numeric.count.llmimg" },
+            "2": { "name": "variable.other.palette-letter.llmimg" },
+            "3": { "name": "storage.modifier.llmimg" }
+          }
+        },
+        {
+          "name": "invalid.illegal.reversed-run.llmimg",
+          "match": "\\b([A-Za-z])(\\d+)((?:\\*(?:[gfwbs])?|~)*)"
+        }
+      ]
+    },
+    "modifiers": {
+      "patterns": [
+        {
+          "name": "keyword.operator.material.llmimg",
+          "match": "\\*(?:[gfwbs])?"
+        },
+        {
+          "name": "keyword.operator.smooth.llmimg",
+          "match": "~"
+        }
+      ]
+    },
+    "macro-ref": {
+      "patterns": [
+        {
+          "name": "meta.macro.reference.llmimg",
+          "match": "(\\d*)@([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "constant.numeric.count.llmimg" },
+            "2": { "name": "entity.name.function.macro.llmimg" }
+          }
+        }
+      ]
+    },
+    "separators": {
+      "patterns": [
+        {
+          "name": "punctuation.separator.pipe.llmimg",
+          "match": "\\|"
+        },
+        {
+          "name": "punctuation.separator.frame.llmimg",
+          "match": ";"
+        },
+        {
+          "name": "punctuation.separator.row.llmimg",
+          "match": "/"
+        },
+        {
+          "name": "punctuation.separator.comma.llmimg",
+          "match": ","
+        }
+      ]
+    },
+    "invalid": {
+      "patterns": [
+        {
+          "name": "invalid.illegal.character.llmimg",
+          "match": "[^\\sA-Za-z0-9#|;/,.*~@=:+\\-]"
+        }
+      ]
+    }
+  }
+}

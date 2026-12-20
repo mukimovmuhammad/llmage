@@ -14,6 +14,8 @@ llmimg validate photo.llmage            # --json for machine-readable output
 llmimg normalize broken.llmage -o fixed.llmage   # '-' reads stdin; --check
 llmimg info photo.llmage                # grid / colours / frames / runs / chars
 llmimg prompt --style anime -o prompt.txt
+llmimg web                              # local playground (--port, --no-browser)
+llmimg mcp                              # MCP stdio server (also llmimg-mcp)
 llmimg --version
 ```
 
@@ -28,6 +30,8 @@ llmimg --version
 | `normalize INPUT` | `-o FILE`, `--check` | repair + re-emit a canonical one-line `.llmage` (expands macros, keeps alpha/materials/frames) |
 | `info FILE` | `--json` | grid, colours, frames, alpha, macros, materials, rows, runs, chars, token estimate |
 | `prompt` | `--style STYLE` (17 styles), `-o FILE` | LLM system prompt |
+| `web` | `--host` (127.0.0.1), `--port` (8000), `--no-browser` | local web playground: validate, normalize, decode, encode (`web/README.md`) |
+| `mcp` | — | MCP stdio JSON-RPC server (`docs/MCP.md`); also `llmimg-mcp` |
 
 `validate` accepts file paths or `-` for stdin. `normalize` accepts a file path
 or `-`; with `--check` it prints nothing and exits `1` when the input is not

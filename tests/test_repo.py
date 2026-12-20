@@ -13,6 +13,8 @@ def test_pyproject_version_script_and_package_data():
         cfg = tomllib.load(fh)
     assert cfg["project"]["name"] == "llmimg"
     assert cfg["project"]["scripts"]["llmimg"] == "llmimg.cli:main"
+    assert cfg["project"]["scripts"]["llmimg-mcp"] == "llmimg.mcp_server:main"
+    assert "web/*" in cfg["tool"]["setuptools"]["package-data"]["llmimg"]
     assert cfg["project"]["requires-python"] == ">=3.10"
 
 
