@@ -23,7 +23,6 @@ print(data)
 
 # 2. Text → photo ("hands" for an LLM)
 img = llmimg.decode("photo.llmage", upscale=8, output_path="result.png")
-img.save("result.png")
 
 # 3. Get a ready-made system prompt for any text LLM
 prompt = llmimg.get_prompt(style="realistic")
@@ -44,7 +43,7 @@ S:<w>x<h> | P:<a>=#rrggbb,... | <rows>
 | --- | --- | --- |
 | `S` | `S:64x64` | base grid 64×64 = 4096 pixels |
 | `P` | `P:a=#87ceeb,b=#2d5a27` | ≤ 32 colours bound to letters `a`–`z`, `A`–`Z` |
-| `D` | `16a/6a4b6a/...` | rows RLE-compressed, separated by `/` |
+| `D` | `16a,6a,4b,6a/...` | rows RLE-compressed, separated by `/`; runs inside a row separated by `,` |
 
 **RLE runs** — `<count><letter>[modifier]`:
 
@@ -52,10 +51,16 @@ S:<w>x<h> | P:<a>=#rrggbb,... | <rows>
 - `4b*` → 4 pixels of `b` **with procedural micro-texture** (foliage, bark, grass, clouds)
 - `6a~` → 6 pixels of `a` **with smooth gradient / soft edges** (sky, water, shadows)
 
+**Rules of thumb:**
+
+- Always separate runs with a comma: `6a,4b*,10a` — never glue them (`6a4b*`).
+- Every row must sum exactly to the grid width; there must be exactly `H` rows.
+- Keep the palette small (8–16 colours is usually enough) and reuse palette letters.
+
 Example (tree, 16×16):
 
 ```
-S:16x16|P:a=#87ceeb,b=#2d5a27,c=#7cb342,d=#4a3520|16a/16a/16a/4a8c4a/3a10c3a/2a12c*2a/1a14c*1a/1a6c*2b6c*1a/1a6c*2b6c*1a/1a14c*1a/2a2b8c*2b2a/3a2b6c*2b3a/4a2b4c2b4a/5a2b2c2b5a/7a2b7a/16a
+S:16x16|P:a=#87ceeb,b=#2d5a27,c=#7cb342,d=#4a3520,e=#4caf50|16a/16a/16a/5a,6c,5a/4a,8c,4a/3a,10c,3a/2a,12c,2a/1a,14c,1a/1a,6c,2b,6c,1a/1a,6c,2b,6c,1a/1a,14c,1a/2a,12c,2a/4a,8c,4a/7a,2d,7a/7a,2d,7a/16e
 ```
 
 ---
@@ -67,12 +72,14 @@ S:16x16|P:a=#87ceeb,b=#2d5a27,c=#7cb342,d=#4a3520|16a/16a/16a/4a8c4a/3a10c3a/2a1
 Encodes an image (file path or `PIL.Image`) into `.llmage` text.
 
 - `size` — base grid `(width, height)` (default `64×64`).
-- `colors` — palette size, 1–52 (default 16).
+- `colors` — palette size, 1–52 (default 16). Works even when the image has
+  fewer distinct colours than requested.
 - `save_to` — optional file to write the text to.
 - Returns the `.llmage` string.
 
 How it works: resizes → quantizes colours → detects textured (`*`) vs
-smooth-gradient (`~`) areas via local variance → RLE-compresses rows.
+smooth-gradient (`~`) areas via local variance → RLE-compresses rows. Runs are
+emitted comma-separated, so the output is unambiguous for every decoder version.
 
 ### `llmimg.decode(llmage_data, upscale=8, output_path="result.png", seed=None) -> PIL.Image`
 
@@ -84,10 +91,12 @@ Decodes `.llmage` text (or a path to a `.llmage` file) into a detailed image.
   seed to get identical renders (`None` = random).
 - Returns `PIL.Image`.
 
-The parser is **fault-tolerant**: it fixes common LLM hallucinations —
+The parser is **fault-tolerant**: it repairs common LLM hallucinations —
 unknown colour letters (mapped to the nearest palette colour), wrong row
-widths (trimmed/padded to grid width), extra spaces, and reversed run tokens
-(`a4` → `4a`) — without crashing.
+widths (trimmed/padded to grid width), missing rows, extra spaces, reversed
+run tokens (`a4` → `4a`) and runs glued together without commas (`4a4b`) —
+without crashing. Since **0.1.2** normal runs are matched first, so glued
+runs decode as separate runs; commas are still recommended for clarity.
 
 Rendering: `~` regions get Gaussian smoothing to remove banding, `*` regions
 get procedural fractal-noise grain/texture via NumPy.
@@ -95,11 +104,26 @@ get procedural fractal-noise grain/texture via NumPy.
 ### `llmimg.get_prompt(style="realistic") -> str`
 
 System prompt teaching any text LLM (ChatGPT, Claude, DeepSeek, Qwen, …) the
-`.llmage` format. Includes the format rules and two reference examples (tree,
-landscape). Styles: `realistic` (default), `artistic`, `anime`,
-`cyberpunk`, `minimal`, `isometric`, `pixel`, `watercolor`, `cartoon`,
-`fantasy`, `surreal`, `noir`, `pastel`, `lowpoly`, `3d_render`,
-`vaporwave`, `gaming`.
+`.llmage` format. Includes the format rules (comma-separated runs) and two
+verified reference examples (tree, landscape). Styles: `realistic` (default),
+`artistic`, `anime`, `cyberpunk`, `minimal`, `isometric`, `pixel`,
+`watercolor`, `cartoon`, `fantasy`, `surreal`, `noir`, `pastel`, `lowpoly`,
+`3d_render`, `vaporwave`, `gaming`.
+
+---
+
+## Gallery & examples
+
+- `examples/gallery/` — ready `.llmage` artworks with rendered PNGs:
+  `cat`, `house`, `tree`
+- `examples/generators/` — deterministic Python generators
+  (`make_cat.py`, `make_house.py`, `make_tree.py`); each exposes `build(out_dir)`
+- `examples/demo.py` — full synthetic-landscape round trip
+
+```bash
+python examples/generators/make_cat.py     # rebuild examples/gallery/cat.*
+python examples/demo.py
+```
 
 ---
 
@@ -108,12 +132,19 @@ landscape). Styles: `realistic` (default), `artistic`, `anime`,
 ```
 llmimg/
 ├── llmimg/
-│   ├── __init__.py   # encode(), decode(), get_prompt()
-│   ├── encoder.py    # photo → text
-│   ├── decoder.py    # text → photo (tolerant parser + procedural render)
+│   ├── __init__.py   # encode(), decode(), get_prompt(), __version__
+│   ├── encoder.py    # photo → text (quantize + texture/gradient classify + RLE)
+│   ├── decoder.py    # text → photo (tolerant scanner + procedural render)
 │   └── prompts.py    # system instructions & examples for LLMs
-├── examples/demo.py  # full round-trip demo
-├── tests/            # pytest tests
+├── examples/
+│   ├── demo.py
+│   ├── generators/   # make_cat.py, make_house.py, make_tree.py
+│   └── gallery/      # cat / house / tree (.llmage + .png)
+├── tests/            # pytest: API, regressions, artwork creation & verification
+├── docs/
+│   ├── TECH_SPEC_RU.md
+│   └── IDEAS.md      # development ideas & roadmap
+├── CHANGELOG.md
 ├── pyproject.toml
 └── README.md
 ```
@@ -130,6 +161,12 @@ python examples/demo.py
 python -m pytest tests
 ```
 
+### Changelog
+
+See [CHANGELOG.md](CHANGELOG.md). **0.1.2** fixes comma-less run parsing,
+comma-safe encoder output and palette padding (`IndexError`), and adds
+artwork tests.
+
 ### Roadmap
 
 - [x] Core MVP: `encode` / `decode` (RLE + colour restoration)
@@ -137,8 +174,10 @@ python -m pytest tests
 - [x] Fault tolerance: hallucination-repairing parser
 - [x] `seed` parameter for reproducible renders
 - [x] 17 prompt styles in `get_prompt`
-- [ ] GitHub Actions CI (lint + tests) on push
-- [ ] Auto-release workflow on tag push
+- [x] Regression + artwork tests (`tests/`)
+- [ ] CLI + `validate()` / `normalize()` helpers
+- [ ] GitHub Actions CI and automated PyPI releases
+- [ ] More in [docs/IDEAS.md](docs/IDEAS.md)
 
 ---
 

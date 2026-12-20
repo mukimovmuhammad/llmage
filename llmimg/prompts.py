@@ -5,18 +5,17 @@ from __future__ import annotations
 __all__ = ["get_prompt", "FORMAT_RULES", "TREE_EXAMPLE", "LANDSCAPE_EXAMPLE"]
 
 TREE_EXAMPLE = (
-    "S:16x16|P:a=#87ceeb,b=#2d5a27,c=#7cb342,d=#4a3520|"
-    "16a/16a/16a/4a8c4a/3a10c3a/2a12c*2a/1a14c*1a/"
-    "1a6c*2b6c*1a/1a6c*2b6c*1a/1a14c*1a/"
-    "2a2b8c*2b2a/3a2b6c*2b3a/4a2b4c2b4a/"
-    "5a2b2c2b5a/7a2b7a/16a"
+    "S:16x16|P:a=#87ceeb,b=#2d5a27,c=#7cb342,d=#4a3520,e=#4caf50|"
+    "16a/16a/16a/5a,6c,5a/4a,8c,4a/3a,10c,3a/2a,12c,2a/1a,14c,1a/"
+    "1a,6c,2b,6c,1a/1a,6c,2b,6c,1a/1a,14c,1a/2a,12c,2a/4a,8c,4a/"
+    "7a,2d,7a/7a,2d,7a/16e"
 )
 
 LANDSCAPE_EXAMPLE = (
     "S:24x12|P:a=#a8d8f0,b=#cfe8f8,c=#f4d03f,d=#6b8e6b,"
     "e=#3f6a3f,f=#7a5230,g=#d2b48c|"
-    "24a~/24a~/10a~4c10a~/8a~1c6c1c8a~/6b~12d6b~/4b~16d4b~/"
-    "2b~8e4e8e2b~/1b~22e1b~/24f/6f12g6f/2f6g8g6g2f/24f"
+    "24a~/24a~/10a~,4c,10a~/8a~,1c,6c,1c,8a~/6b~,12d,6b~/4b~,16d,4b~/"
+    "2b~,8e,4e,8e,2b~/1b~,22e,1b~/24f/6f,12g,6f/2f,6g,8g,6g,2f/24f"
 )
 
 FORMAT_RULES = f"""\
@@ -36,6 +35,8 @@ Rules:
 - DATA rows are separated by `/`. Each row is a list of runs: a run is
   `<count><letter>[modifier]`, e.g. `16a` or `4b*`. The count says how many
   pixels of that colour follow.
+- Separate runs with a comma: `6a,4b*,10a`. Always write the commas — never
+  glue two runs together (`16a4b`).
 - Every row MUST contain exactly the grid width of pixels (counts in a row
   must sum to the width).
 - Use lowercase/uppercase letters exactly as defined in the palette.

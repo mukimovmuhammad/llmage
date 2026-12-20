@@ -59,13 +59,20 @@ def _quantize(arr: np.ndarray, colors: int):
             dither=Image.DITHER_NONE,
         )
 
-    pal = q.getpalette() or [0] * (colors * 3)
+    raw = q.getpalette() or []
     palette = [
-        (int(pal[i * 3]), int(pal[i * 3 + 1]), int(pal[i * 3 + 2]))
-        for i in range(colors)
+        (int(raw[i * 3]), int(raw[i * 3 + 1]), int(raw[i * 3 + 2]))
+        for i in range(len(raw) // 3)
     ]
+    if not palette:
+        palette = [(0, 0, 0)]
+    # Pillow may return a palette shorter than ``colors`` when the image has
+    # fewer distinct colours; pad it so label indexing never goes out of range.
+    if len(palette) < colors:
+        palette.extend([palette[-1]] * (colors - len(palette)))
+
     labels = np.asarray(q, dtype=np.int64)
-    labels = np.clip(labels, 0, colors - 1)
+    labels = np.clip(labels, 0, len(palette) - 1)
     return labels, palette
 
 
@@ -132,7 +139,8 @@ def _rle_rows(labels: np.ndarray, star: np.ndarray, tilde: np.ndarray) -> str:
             elif tilde_cnt >= seg.size * 0.5:
                 tok += "~"
             toks.append(tok)
-        rows.append("".join(toks))
+        # Comma-separated runs are unambiguous for any decoder version.
+        rows.append(",".join(toks))
     return "/".join(rows)
 
 

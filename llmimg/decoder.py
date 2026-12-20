@@ -2,7 +2,7 @@
 
 The parser is deliberately tolerant: it repairs the most common LLM
 "hallucinations" (unknown colour letters, wrong row widths, extra spaces,
-reversed run tokens) instead of crashing.
+reversed run tokens, glued runs without commas) instead of crashing.
 """
 
 from __future__ import annotations
@@ -87,9 +87,31 @@ def _parse(text: Union[str, bytes, Path]) -> Tuple[int, int, dict, str]:
     return w, h, palette, data
 
 
-def _normalize_row(row: str) -> str:
-    # ``a4*`` → ``4a*`` (model sometimes reverses count and letter)
-    return REV_TOKEN_RE.sub(lambda m: f"{m.group(2)}{m.group(1)}{m.group(3)}", row)
+def _iter_runs(row: str):
+    """Yield ``(count, letter, modifier)`` triples from left to right.
+
+    Normal runs ``<count><letter>[modifier]`` are matched first, so runs
+    written back-to-back (``4a8c4a``) decode correctly. Only when a position
+    does not start with a normal run is a reversed token ``<letter><count>``
+    accepted as a repair. Everything else is skipped as junk.
+
+    Do NOT normalize whole rows up-front with a regex (``a4`` → ``4a``):
+    that corrupts the boundary of two glued runs (``5a6c`` → ``6a``) and
+    collapses the row into a single colour.
+    """
+    pos, n = 0, len(row)
+    while pos < n:
+        m = TOKEN_RE.match(row, pos)
+        if m:
+            yield int(m.group(1)), m.group(2), m.group(3)
+            pos = m.end()
+            continue
+        m = REV_TOKEN_RE.match(row, pos)
+        if m:
+            yield int(m.group(2)), m.group(1), m.group(3)
+            pos = m.end()
+            continue
+        pos += 1
 
 
 def _build_grid(w: int, h: int, palette: dict, data: str):
@@ -109,10 +131,9 @@ def _build_grid(w: int, h: int, palette: dict, data: str):
     rows = data.split("/")
     prev = [fb_idx] * w
     for y in range(h):
-        row = _normalize_row(rows[y]) if y < len(rows) else ""
+        row = rows[y] if y < len(rows) else ""
         line, line_star, line_tilde = [], [], []
-        for cnt_s, lt, mod in TOKEN_RE.findall(row):
-            n = int(cnt_s)
+        for n, lt, mod in _iter_runs(row):
             if n <= 0:
                 n = 1
             idx = letter_idx.get(lt, fb_idx)
