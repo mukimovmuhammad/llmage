@@ -67,14 +67,18 @@ S:16x16|P:a=#87ceeb,b=#2d5a27,c=#7cb342,d=#4a3520,e=#4caf50|16a/16a/16a/5a,6c,5a
 
 ## API
 
-### `llmimg.encode(image_path, size=(64, 64), colors=16, save_to=None) -> str`
+### `llmimg.encode(image_path, size=(64, 64), colors=16, save_to=None, max_chars=None) -> str`
 
 Encodes an image (file path or `PIL.Image`) into `.llmage` text.
 
-- `size` — base grid `(width, height)` (default `64×64`).
-- `colors` — palette size, 1–52 (default 16). Works even when the image has
-  fewer distinct colours than requested.
+- `size` — maximum base grid `(width, height)` (default `64×64`).
+- `colors` — maximum palette size, 1–52 (default 16). Works even when the
+  image has fewer distinct colours than requested.
 - `save_to` — optional file to write the text to.
+- `max_chars` — optional character budget. Tries smaller grids (keeping the
+  aspect ratio of `size`) and palettes, scores candidates by reconstructed
+  MSE and returns the best one that fits, e.g. `max_chars=2000` for LLM
+  prompts. Raises `ValueError` if even the smallest grid cannot fit.
 - Returns the `.llmage` string.
 
 How it works: resizes → quantizes colours → detects textured (`*`) vs
@@ -134,6 +138,7 @@ Installed as `llmimg` (or `python -m llmimg`):
 
 ```bash
 llmimg encode photo.jpg -o photo.llmage --size 64x64 --colors 16
+llmimg encode photo.jpg --size 128x128 --max-chars 2000 -o small.llmage
 llmimg decode photo.llmage -o photo.png --upscale 8 --seed 7
 llmimg validate photo.llmage            # --json for machine-readable output
 llmimg normalize broken.llmage -o fixed.llmage   # '-' reads stdin; --check

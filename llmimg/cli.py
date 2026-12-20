@@ -45,7 +45,13 @@ def _report_lines(path: str, report) -> list[str]:
 
 
 def _cmd_encode(args) -> int:
-    text = encode(args.image, size=args.size, colors=args.colors, save_to=args.output)
+    text = encode(
+        args.image,
+        size=args.size,
+        colors=args.colors,
+        save_to=args.output,
+        max_chars=args.max_chars,
+    )
     if args.output:
         print(f"wrote {args.output} ({len(text)} chars)")
     else:
@@ -150,6 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", help="write .llmage to a file (default: stdout)")
     p.add_argument("--size", type=_parse_size, default=(64, 64), help="base grid WxH (default 64x64)")
     p.add_argument("--colors", type=int, default=16, help="palette size 1..52 (default 16)")
+    p.add_argument("--max-chars", type=int, default=None, help="fit into a character budget")
     p.set_defaults(func=_cmd_encode)
 
     p = sub.add_parser("decode", help=".llmage → PNG")

@@ -9,6 +9,9 @@ Pipeline:
     2. quantize colours to a small adaptive palette (colors),
     3. classify each pixel as textured (*), smooth-gradient (~) or flat,
     4. RLE-compress every row with the chosen modifiers.
+
+With ``max_chars=...`` the encoder searches smaller grids and palettes until
+the result fits the character budget (default ``size`` is the upper bound).
 """
 
 from __future__ import annotations
@@ -27,6 +30,11 @@ MAX_COLORS = 52  # a-z + A-Z
 LETTERS = tuple(chr(c) for c in range(ord("a"), ord("z") + 1)) + tuple(
     chr(c) for c in range(ord("A"), ord("Z") + 1)
 )
+
+# Budget fitting: from most detail to smallest fallback.
+_FIT_SCALES = (1.0, 0.75, 0.5, 0.375, 0.25, 0.1875, 0.125, 0.09375, 0.0625, 0.03125)
+_FIT_PALETTES = (16, 12, 8, 6, 4, 3, 2, 1)
+_REF_SIZE = 48  # fixed reference size for scoring budget candidates
 
 
 def _rgb_to_hex(rgb) -> str:
@@ -144,36 +152,10 @@ def _rle_rows(labels: np.ndarray, star: np.ndarray, tilde: np.ndarray) -> str:
     return "/".join(rows)
 
 
-# --------------------------------------------------------------------------
-# Public API
-# --------------------------------------------------------------------------
-
-def encode(image_path: Union[str, Path, Image.Image],
-           size=(64, 64),
-           colors: int = 16,
-           save_to: Optional[Union[str, Path]] = None) -> str:
-    """Encode an image into the .llmage text format.
-
-    Args:
-        image_path: path to an image file or an already opened PIL.Image.
-        size: output grid ``(width, height)`` (default 64×64 = 4096 px).
-        colors: number of palette colours (1..52, default 16).
-        save_to: optional path to write the resulting text to.
-
-    Returns:
-        The .llmage string, e.g.
-        ``S:64x64|P:a=#87ceeb,...|16a/...``
-    """
-    img = _as_rgb(image_path)
-
-    w, h = int(size[0]), int(size[1])
-    if w <= 0 or h <= 0:
-        raise ValueError("size must contain two positive integers")
-    if colors < 1 or colors > MAX_COLORS:
-        raise ValueError(f"colors must be in [1, {MAX_COLORS}]")
-
-    img = img.resize((w, h), Image.LANCZOS)
-    arr = np.asarray(img, dtype=np.uint8)
+def _encode_parts(img: Image.Image, w: int, h: int, colors: int):
+    """Encode at a fixed grid/palette; also return the plain RGB grid."""
+    small = img.resize((w, h), Image.LANCZOS)
+    arr = np.asarray(small, dtype=np.uint8)
 
     # --- color quantization ---
     labels, palette = _quantize(arr, colors)
@@ -198,8 +180,96 @@ def encode(image_path: Union[str, Path, Image.Image],
     pal_str = ",".join(
         f"{LETTERS[i]}={_rgb_to_hex(c)}" for i, c in enumerate(used_palette)
     )
+    text = f"S:{w}x{h}|P:{pal_str}|{data}"
+    rgb_small = np.asarray(used_palette, dtype=np.uint8)[labels]
+    return text, rgb_small
 
-    out = f"S:{w}x{h}|P:{pal_str}|{data}"
+
+def _quality_score(rgb_small: np.ndarray, ref_arr: np.ndarray) -> float:
+    """Higher is better: negative MSE of a bilinear upscale vs the reference."""
+    up = Image.fromarray(rgb_small).resize((_REF_SIZE, _REF_SIZE), Image.BILINEAR)
+    diff = np.asarray(up, dtype=np.float64) - ref_arr
+    return -float(np.mean(diff * diff))
+
+
+def _grid_candidates(size):
+    w0, h0 = size
+    out, seen = [], set()
+    for scale in _FIT_SCALES:
+        w = max(min(w0, 2), int(round(w0 * scale)))
+        h = max(min(h0, 2), int(round(h0 * scale)))
+        if (w, h) not in seen:
+            seen.add((w, h))
+            out.append((w, h))
+    return out
+
+
+def _palette_candidates(colors: int):
+    vals = {min(colors, c) for c in _FIT_PALETTES}
+    vals.add(colors)
+    return sorted((v for v in vals if 1 <= v <= colors), reverse=True)
+
+
+# --------------------------------------------------------------------------
+# Public API
+# --------------------------------------------------------------------------
+
+def encode(image_path: Union[str, Path, Image.Image],
+           size=(64, 64),
+           colors: int = 16,
+           save_to: Optional[Union[str, Path]] = None,
+           max_chars: Optional[int] = None) -> str:
+    """Encode an image into the .llmage text format.
+
+    Args:
+        image_path: path to an image file or an already opened PIL.Image.
+        size: maximum grid ``(width, height)`` (default 64×64 = 4096 px).
+        colors: maximum palette size (1..52, default 16).
+        save_to: optional path to write the resulting text to.
+        max_chars: optional character budget. When set, the encoder tries
+            progressively smaller grids (preserving ``size`` aspect ratio) and
+            palettes and returns the most detailed result that fits.
+
+    Returns:
+        The .llmage string, e.g.
+        ``S:64x64|P:a=#87ceeb,...|16a,...``
+    """
+    img = _as_rgb(image_path)
+
+    w, h = int(size[0]), int(size[1])
+    if w <= 0 or h <= 0:
+        raise ValueError("size must contain two positive integers")
+    if colors < 1 or colors > MAX_COLORS:
+        raise ValueError(f"colors must be in [1, {MAX_COLORS}]")
+    if max_chars is not None:
+        max_chars = int(max_chars)
+        if max_chars < 1:
+            raise ValueError("max_chars must be >= 1")
+
+    if max_chars is None:
+        out, _ = _encode_parts(img, w, h, colors)
+    else:
+        ref_arr = np.asarray(
+            img.resize((_REF_SIZE, _REF_SIZE), Image.LANCZOS), dtype=np.float64
+        )
+        out = None
+        best_score = None
+        smallest = None
+        for gw, gh in _grid_candidates((w, h)):
+            for c in _palette_candidates(colors):
+                candidate, rgb_small = _encode_parts(img, gw, gh, c)
+                if smallest is None or len(candidate) < len(smallest):
+                    smallest = candidate
+                if len(candidate) <= max_chars:
+                    score = _quality_score(rgb_small, ref_arr)
+                    if best_score is None or score > best_score + 1e-9:
+                        best_score, out = score, candidate
+                    break  # richer palettes on this grid will not fit
+        if out is None:
+            raise ValueError(
+                f"cannot fit .llmage into max_chars={max_chars} "
+                f"(smallest attempt: {len(smallest)} chars)"
+            )
 
     if save_to is not None:
         Path(save_to).write_text(out, encoding="utf-8")

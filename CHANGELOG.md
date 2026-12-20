@@ -13,6 +13,9 @@
   `prompt`; console script registered in `pyproject.toml`.
 - Shared parser moved to `llmimg/format.py`; tolerant grid builder now caps
   run counts to the row width (no memory blow-up on giant counts).
+- **Budget encoder** — `encode(..., max_chars=N)` and CLI `--max-chars`:
+  automatically shrinks the grid (same aspect ratio) and palette to fit a
+  character budget, choosing the best candidate by reconstructed MSE.
 - `LANDSCAPE_EXAMPLE` in prompts is now fully merged/canonical.
 
 ## 0.1.3 — 2026-12-20
