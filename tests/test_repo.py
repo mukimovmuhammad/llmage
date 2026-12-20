@@ -1,31 +1,38 @@
-"""Repository metadata tests: CI workflows, publishing docs, packaging."""
+"""Repository metadata tests: CI workflows, publishing docs, packaging.
+
+No tomllib here: ``tomllib`` only exists on Python 3.11+, but the test suite
+must collect cleanly on Python 3.10 too (the project supports >= 3.10). We
+read the tiny subset of ``pyproject.toml`` the tests need via regex instead.
+"""
 
 from __future__ import annotations
 
 import re
-import tomllib
 from pathlib import Path
 
 import llmimg
 
 ROOT = Path(__file__).resolve().parent.parent
+PYPROJECT = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+
+
+def _project_value(pattern: str) -> str:
+    match = re.search(pattern, PYPROJECT, re.MULTILINE)
+    assert match, pattern
+    return match.group(1)
 
 
 def test_pyproject_version_script_and_package_data():
-    with (ROOT / "pyproject.toml").open("rb") as fh:
-        cfg = tomllib.load(fh)
-    assert cfg["project"]["name"] == "llmimg"
-    assert cfg["project"]["scripts"]["llmimg"] == "llmimg.cli:main"
-    assert cfg["project"]["scripts"]["llmimg-mcp"] == "llmimg.mcp_server:main"
-    data = cfg["tool"]["setuptools"]["package-data"]["llmimg"]
-    assert "web/*" in data and "py.typed" in data
-    assert cfg["project"]["requires-python"] == ">=3.10"
+    assert _project_value(r'^name\s*=\s*"([^"]+)"') == "llmimg"
+    assert '"llmimg.cli:main"' in PYPROJECT
+    assert '"llmimg.mcp_server:main"' in PYPROJECT
+    assert '"web/*"' in PYPROJECT and '"py.typed"' in PYPROJECT
+    assert '">=3.10"' in PYPROJECT
     assert (ROOT / "llmimg" / "py.typed").is_file()
 
 
 def test_version_is_consistent_everywhere():
-    with (ROOT / "pyproject.toml").open("rb") as fh:
-        version = tomllib.load(fh)["project"]["version"]
+    version = _project_value(r'^version\s*=\s*"([^"]+)"')
     init = (ROOT / "llmimg" / "__init__.py").read_text(encoding="utf-8")
     assert f'__version__ = "{version}"' in init
     test = (ROOT / "tests" / "test_llmimg.py").read_text(encoding="utf-8")
