@@ -199,6 +199,25 @@ def test_encode_decode_roundtrip_keeps_layout():
 # Fault-tolerance rules
 # ---------------------------------------------------------------------------
 
+def test_multiline_pretty_format_is_tolerated():
+    """Newlines/indentation inside S|P|D sections must be ignored."""
+    pretty = """S:4x2
+| P:
+    a=#ff0000, b=#00ff00
+| D:
+    2a, 2b /
+    4b
+"""
+    im = llmimg.decode(pretty, upscale=1, output_path=None)
+    assert [im.getpixel((x, 0)) for x in range(4)] == [
+        (255, 0, 0),
+        (255, 0, 0),
+        (0, 255, 0),
+        (0, 255, 0),
+    ]
+    assert [im.getpixel((x, 1)) for x in range(4)] == [(0, 255, 0)] * 4
+
+
 def test_decode_tolerates_wrong_width():
     data = llmimg.encode(_gradient_image(), size=(16, 16), colors=8)
     s, p, d = _split(data)

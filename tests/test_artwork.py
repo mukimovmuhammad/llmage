@@ -202,3 +202,42 @@ def test_photo_creation_encode_decode_roundtrip(tmp_path):
     for (x, y), expected in samples:
         got = _patch_color(out, x, y)
         assert _near(got, expected), f"at ({x},{y}) expected ~{expected}, got {got}"
+
+
+# ---------------------------------------------------------------------------
+# Human-readable multi-line example (img.llmage)
+# ---------------------------------------------------------------------------
+
+def test_multiline_sunset_example():
+    """The checked-in 512×512 example is multi-line, canonical and reproducible."""
+    text = (ROOT / "img.llmage").read_text(encoding="utf-8")
+    assert text.lstrip().startswith("S:512x512")
+    assert "| P:" in text and "| D:" in text
+    assert text.count("\n") > 500  # one grid row per line, not one long line
+
+    d = text.split("| D:", 1)[1]
+    rows = d.split("/")
+    assert len(rows) == 512
+    for row in rows:
+        total = sum(int(n) for n in re.findall(r"(\d+)[a-zA-Z][*~]?", row))
+        assert total == 512, f"row sum {total} != 512"
+
+    im = llmimg.decode(text, upscale=1, output_path=None, seed=7)
+    png = Image.open(ROOT / "img.png").convert("RGB")
+    assert im.size == png.size == (512, 512)
+    assert np.array_equal(np.asarray(im), np.asarray(png))
+    assert _unique_colors(im) > 1000
+
+    # warm sun, purple night sky, orange water
+    for rgb in [(254, 197, 120), (21, 17, 51), (236, 135, 96)]:
+        assert _has_color(im, rgb, tol=16), f"missing sunset colour {rgb}"
+
+
+def test_sunset_generator_recreates_example(tmp_path):
+    """Running make_sunset.build() must reproduce the checked-in files exactly."""
+    mod = _load_generator("sunset")
+    llm = mod.build(tmp_path)
+    assert llm == (ROOT / "img.llmage").read_text(encoding="utf-8")
+    gen_png = Image.open(tmp_path / "img.png").convert("RGB")
+    ref_png = Image.open(ROOT / "img.png").convert("RGB")
+    assert np.array_equal(np.asarray(gen_png), np.asarray(ref_png))

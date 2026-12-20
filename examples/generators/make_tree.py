@@ -10,11 +10,16 @@ Call ``build(out_dir)`` to generate into another directory.
 from __future__ import annotations
 
 import random
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:  # prefer the checkout over an installed llmimg
+    sys.path.insert(0, str(ROOT))
 
 import llmimg
 
-GALLERY = Path(__file__).resolve().parent.parent / "gallery"
+GALLERY = ROOT / "examples" / "gallery"
 W = H = 64
 
 PALETTE = {

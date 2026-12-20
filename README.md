@@ -117,13 +117,41 @@ verified reference examples (tree, landscape). Styles: `realistic` (default),
 - `examples/gallery/` — ready `.llmage` artworks with rendered PNGs:
   `cat`, `house`, `tree`
 - `examples/generators/` — deterministic Python generators
-  (`make_cat.py`, `make_house.py`, `make_tree.py`); each exposes `build(out_dir)`
+  (`make_cat.py`, `make_house.py`, `make_tree.py`, `make_sunset.py`);
+  each exposes `build(out_dir)`
+- `img.llmage` + `img.png` — a 512×512 sunset written as a **human-readable
+  multi-line file** (see below)
 - `examples/demo.py` — full synthetic-landscape round trip
 
 ```bash
 python examples/generators/make_cat.py     # rebuild examples/gallery/cat.*
+python examples/generators/make_sunset.py  # rebuild img.llmage + img.png
 python examples/demo.py
 ```
+
+### Human-readable multi-line files
+
+Whitespace and newlines between sections, palette entries and runs are
+ignored, so a `.llmage` file does not have to be one long line. The repository
+contains a complete example, [`img.llmage`](img.llmage):
+
+```
+S:512x512
+| P:
+    a=#fec578, b=#ec8760, c=#df7b5c, d=#dc775a,
+    e=#cc765d, f=#d36762, ...
+| D:
+    467N, 1a*, 44N /
+    512N /
+    512N /
+    ...
+```
+
+Rendered result: [`img.png`](img.png).
+
+> `S` is the **base grid**, not the output PNG size. `S:512x512` with
+> `upscale=1` gives a 512×512 PNG; the usual `S:64x64` with `upscale=8` gives
+> the same 512×512 PNG but ~10× less text — better for LLM prompts.
 
 ---
 
@@ -136,9 +164,11 @@ llmimg/
 │   ├── encoder.py    # photo → text (quantize + texture/gradient classify + RLE)
 │   ├── decoder.py    # text → photo (tolerant scanner + procedural render)
 │   └── prompts.py    # system instructions & examples for LLMs
+├── img.llmage        # 512×512 sunset, human-readable multi-line example
+├── img.png
 ├── examples/
 │   ├── demo.py
-│   ├── generators/   # make_cat.py, make_house.py, make_tree.py
+│   ├── generators/   # make_cat.py, make_house.py, make_tree.py, make_sunset.py
 │   └── gallery/      # cat / house / tree (.llmage + .png)
 ├── tests/            # pytest: API, regressions, artwork creation & verification
 ├── docs/
@@ -175,6 +205,7 @@ artwork tests.
 - [x] `seed` parameter for reproducible renders
 - [x] 17 prompt styles in `get_prompt`
 - [x] Regression + artwork tests (`tests/`)
+- [x] Human-readable multi-line `.llmage` example (`img.llmage`)
 - [ ] CLI + `validate()` / `normalize()` helpers
 - [ ] GitHub Actions CI and automated PyPI releases
 - [ ] More in [docs/IDEAS.md](docs/IDEAS.md)
