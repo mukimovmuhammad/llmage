@@ -79,6 +79,8 @@ Encodes an image (file path or `PIL.Image`) into `.llmage` text.
   aspect ratio of `size`) and palettes, scores candidates by reconstructed
   MSE and returns the best one that fits, e.g. `max_chars=2000` for LLM
   prompts. Raises `ValueError` if even the smallest grid cannot fit.
+- `dither` (`none` / `floyd`), `quantizer` (`mediancut` / `kmeans` / `octree`),
+  `seed` — palette quality options; k-means++ is reproducible.
 - Returns the `.llmage` string.
 
 How it works: resizes → quantizes colours → detects textured (`*`) vs
@@ -113,6 +115,20 @@ verified reference examples (tree, landscape). Styles: `realistic` (default),
 `artistic`, `anime`, `cyberpunk`, `minimal`, `isometric`, `pixel`,
 `watercolor`, `cartoon`, `fantasy`, `surreal`, `noir`, `pastel`, `lowpoly`,
 `3d_render`, `vaporwave`, `gaming`.
+
+### `llmimg.compare(a, b, resize=True) -> QualityReport`
+
+Compare two images (paths or `PIL.Image`) with PSNR, SSIM (mean over RGB
+channels, 7×7 uniform window), MSE and MAE. If sizes differ and
+`resize=True`, `b` is resized to `a` with Lanczos; `resize=False` raises
+`ValueError`. Returns a `QualityReport` (`to_dict()`, `str()`).
+
+Benchmark `.llmage` against JPEG/WebP at equal budgets:
+
+```bash
+python benchmarks/benchmark.py              # synthetic demo image
+python benchmarks/benchmark.py photo.jpg --budgets 1000,2000,4000 --json
+```
 
 ### `llmimg.validate(llmage_data) -> ValidationReport`
 

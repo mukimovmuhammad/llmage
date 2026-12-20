@@ -16,6 +16,14 @@
 - **Budget encoder** — `encode(..., max_chars=N)` and CLI `--max-chars`:
   automatically shrinks the grid (same aspect ratio) and palette to fit a
   character budget, choosing the best candidate by reconstructed MSE.
+- **Quality metrics** — `compare(a, b)` with PSNR / SSIM / MSE / MAE
+  (`llmimg/quality.py`, `QualityReport`); exported as `llmimg.compare`.
+- **Quantization options** — `encode(..., quantizer="mediancut"|"kmeans"|"octree",
+  dither="none"|"floyd", seed=0)` (`llmimg/quantize.py`); CLI flags `--dither`,
+  `--quantizer`, `--seed`. Floyd–Steinberg palette mapping pads unused palette
+  slots with the last colour, so dithering never picks phantom black.
+- **Benchmark** — `benchmarks/benchmark.py` compares `.llmage` (character
+  budget) with JPEG/WebP (byte budget) using PSNR/SSIM, table or `--json`.
 - `LANDSCAPE_EXAMPLE` in prompts is now fully merged/canonical.
 
 ## 0.1.3 — 2026-12-20

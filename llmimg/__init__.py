@@ -13,6 +13,7 @@ from .decoder import decode
 from .encoder import encode
 from .format import LlmageParseError
 from .prompts import get_prompt
+from .quality import QualityReport, compare
 from .validator import ValidationReport, normalize, validate
 
 __version__ = "0.2.0"
@@ -23,7 +24,9 @@ __all__ = [
     "get_prompt",
     "validate",
     "normalize",
+    "compare",
     "LlmageParseError",
     "ValidationReport",
+    "QualityReport",
     "__version__",
 ]

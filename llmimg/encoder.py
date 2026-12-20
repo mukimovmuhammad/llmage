@@ -23,6 +23,8 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 from PIL import Image
 
+from .quantize import DITHERS, QUANTIZERS, quantize
+
 __all__ = ["encode"]
 
 MAX_COLORS = 52  # a-z + A-Z
@@ -48,40 +50,6 @@ def _as_rgb(image: Union[str, Path, Image.Image]) -> Image.Image:
     if image.mode != "RGB":
         image = image.convert("RGB")
     return image
-
-
-def _quantize(arr: np.ndarray, colors: int):
-    """Return ``(labels, palette)`` where labels is HxW int64 and palette
-    is a list of ``(r, g, b)`` tuples of length ``colors``."""
-    img = Image.fromarray(arr)
-    try:
-        q = img.quantize(
-            colors=colors,
-            method=Image.Quantize.MEDIANCUT,
-            dither=Image.Dither.NONE,
-        )
-    except AttributeError:  # older Pillow releases
-        q = img.quantize(
-            colors=colors,
-            method=Image.MEDIANCUT,
-            dither=Image.DITHER_NONE,
-        )
-
-    raw = q.getpalette() or []
-    palette = [
-        (int(raw[i * 3]), int(raw[i * 3 + 1]), int(raw[i * 3 + 2]))
-        for i in range(len(raw) // 3)
-    ]
-    if not palette:
-        palette = [(0, 0, 0)]
-    # Pillow may return a palette shorter than ``colors`` when the image has
-    # fewer distinct colours; pad it so label indexing never goes out of range.
-    if len(palette) < colors:
-        palette.extend([palette[-1]] * (colors - len(palette)))
-
-    labels = np.asarray(q, dtype=np.int64)
-    labels = np.clip(labels, 0, len(palette) - 1)
-    return labels, palette
 
 
 # --------------------------------------------------------------------------
@@ -152,13 +120,15 @@ def _rle_rows(labels: np.ndarray, star: np.ndarray, tilde: np.ndarray) -> str:
     return "/".join(rows)
 
 
-def _encode_parts(img: Image.Image, w: int, h: int, colors: int):
+def _encode_parts(img: Image.Image, w: int, h: int, colors: int,
+                  quantizer: str = "mediancut", dither: str = "none",
+                  seed: int = 0):
     """Encode at a fixed grid/palette; also return the plain RGB grid."""
     small = img.resize((w, h), Image.LANCZOS)
     arr = np.asarray(small, dtype=np.uint8)
 
     # --- color quantization ---
-    labels, palette = _quantize(arr, colors)
+    labels, palette = quantize(arr, colors, quantizer=quantizer, dither=dither, seed=seed)
 
     # Keep only colours that actually occur, then renumber letters so the
     # palette string contains no unused entries.
@@ -218,7 +188,10 @@ def encode(image_path: Union[str, Path, Image.Image],
            size=(64, 64),
            colors: int = 16,
            save_to: Optional[Union[str, Path]] = None,
-           max_chars: Optional[int] = None) -> str:
+           max_chars: Optional[int] = None,
+           dither: str = "none",
+           quantizer: str = "mediancut",
+           seed: int = 0) -> str:
     """Encode an image into the .llmage text format.
 
     Args:
@@ -229,6 +202,9 @@ def encode(image_path: Union[str, Path, Image.Image],
         max_chars: optional character budget. When set, the encoder tries
             progressively smaller grids (preserving ``size`` aspect ratio) and
             palettes and returns the most detailed result that fits.
+        dither: ``none`` (default) or ``floyd`` (Floyd–Steinberg).
+        quantizer: ``mediancut`` (default), ``kmeans`` (k-means++) or ``octree``.
+        seed: RNG seed for the k-means++ initialisation (reproducible).
 
     Returns:
         The .llmage string, e.g.
@@ -245,9 +221,14 @@ def encode(image_path: Union[str, Path, Image.Image],
         max_chars = int(max_chars)
         if max_chars < 1:
             raise ValueError("max_chars must be >= 1")
+    if dither not in DITHERS:
+        raise ValueError(f"dither must be one of {DITHERS}")
+    if quantizer not in QUANTIZERS:
+        raise ValueError(f"quantizer must be one of {QUANTIZERS}")
 
+    opts = dict(quantizer=quantizer, dither=dither, seed=seed)
     if max_chars is None:
-        out, _ = _encode_parts(img, w, h, colors)
+        out, _ = _encode_parts(img, w, h, colors, **opts)
     else:
         ref_arr = np.asarray(
             img.resize((_REF_SIZE, _REF_SIZE), Image.LANCZOS), dtype=np.float64
@@ -257,7 +238,7 @@ def encode(image_path: Union[str, Path, Image.Image],
         smallest = None
         for gw, gh in _grid_candidates((w, h)):
             for c in _palette_candidates(colors):
-                candidate, rgb_small = _encode_parts(img, gw, gh, c)
+                candidate, rgb_small = _encode_parts(img, gw, gh, c, **opts)
                 if smallest is None or len(candidate) < len(smallest):
                     smallest = candidate
                 if len(candidate) <= max_chars:

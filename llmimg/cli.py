@@ -10,6 +10,7 @@ from pathlib import Path
 from . import __version__, decode, encode, get_prompt, normalize, validate
 from .format import LlmageParseError
 from .prompts import STYLE_DESCRIPTORS
+from .quantize import DITHERS, QUANTIZERS
 
 
 def _read_text(source: str) -> str:
@@ -51,6 +52,9 @@ def _cmd_encode(args) -> int:
         colors=args.colors,
         save_to=args.output,
         max_chars=args.max_chars,
+        dither=args.dither,
+        quantizer=args.quantizer,
+        seed=args.seed,
     )
     if args.output:
         print(f"wrote {args.output} ({len(text)} chars)")
@@ -157,6 +161,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--size", type=_parse_size, default=(64, 64), help="base grid WxH (default 64x64)")
     p.add_argument("--colors", type=int, default=16, help="palette size 1..52 (default 16)")
     p.add_argument("--max-chars", type=int, default=None, help="fit into a character budget")
+    p.add_argument("--dither", choices=DITHERS, default="none", help="dithering (default none)")
+    p.add_argument("--quantizer", choices=QUANTIZERS, default="mediancut",
+                   help="palette method (default mediancut)")
+    p.add_argument("--seed", type=int, default=0, help="seed for kmeans quantizer")
     p.set_defaults(func=_cmd_encode)
 
     p = sub.add_parser("decode", help=".llmage → PNG")
