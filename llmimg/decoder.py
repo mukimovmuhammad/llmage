@@ -21,6 +21,7 @@ from .textures import (
     make_texture,
     upsample_mask,
 )
+from .validator import validate
 
 __all__ = ["decode", "decode_animation", "LlmageParseError"]
 
@@ -104,11 +105,22 @@ def _check_upscale(upscale: int) -> int:
     return upscale
 
 
+def _check_strict(llmage_data) -> None:
+    report = validate(llmage_data)
+    if report.ok:
+        return
+    detail = "; ".join(report.errors[:5])
+    if len(report.errors) > 5:
+        detail += f"; … and {len(report.errors) - 5} more"
+    raise LlmageParseError(f"invalid .llmage: {detail}")
+
+
 def decode(llmage_data: Union[str, bytes, Path],
            upscale: int = 8,
            output_path: Optional[Union[str, Path]] = "result.png",
            seed: Optional[int] = None,
-           frame: int = 0) -> Image.Image:
+           frame: int = 0,
+           strict: bool = False) -> Image.Image:
     """Decode a .llmage string (or file path) back into a PIL.Image.
 
     Args:
@@ -119,11 +131,16 @@ def decode(llmage_data: Union[str, bytes, Path],
         seed: optional RNG seed for the procedural texture.
         frame: frame index for animated documents (default 0; negative
             indices count from the end).
+        strict: when True, raise :class:`LlmageParseError` for documents that
+            :func:`llmimg.validate` reports as invalid instead of repairing
+            them (default False = tolerant).
 
     Returns:
         A PIL.Image (RGB, or RGBA when any palette colour has alpha < 255).
     """
     upscale = _check_upscale(upscale)
+    if strict:
+        _check_strict(llmage_data)
     doc = parse_document(llmage_data)
     frames = build_frames(doc)
     selected = _select_frame(frames, frame)
@@ -183,14 +200,18 @@ def decode_animation(llmage_data: Union[str, bytes, Path],
                      seed: Optional[int] = None,
                      duration: int = 100,
                      loop: int = 0,
-                     format: Optional[str] = None) -> List[Image.Image]:
+                     format: Optional[str] = None,
+                     strict: bool = False) -> List[Image.Image]:
     """Decode every frame of an animated .llmage document.
 
     Returns the list of rendered frames. When ``output_path`` is given the
     frames are also written as an animated GIF, APNG (``.png``/``.apng``) or
-    WebP, chosen by the file extension or ``format``.
+    WebP, chosen by the file extension or ``format``. ``strict=True`` raises
+    :class:`LlmageParseError` for invalid documents (see :func:`decode`).
     """
     upscale = _check_upscale(upscale)
+    if strict:
+        _check_strict(llmage_data)
     doc = parse_document(llmage_data)
     rendered = [
         _render_frame(doc.width, doc.height, doc.palette, f, upscale, seed)

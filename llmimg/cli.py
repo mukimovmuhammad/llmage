@@ -96,6 +96,7 @@ def _cmd_decode(args) -> int:
             output_path=args.output,
             seed=args.seed,
             duration=args.duration,
+            strict=args.strict,
         )
         if args.output:
             size = frames[0].size
@@ -110,6 +111,7 @@ def _cmd_decode(args) -> int:
         output_path=args.output,
         seed=args.seed,
         frame=args.frame,
+        strict=args.strict,
     )
     if args.output:
         print(f"wrote {args.output} ({image.size[0]}x{image.size[1]})")
@@ -228,11 +230,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--colors", type=int, default=16, help="palette size 1..52 (default 16)")
     p.add_argument("--max-chars", type=int, default=None, help="fit into a character budget")
     p.add_argument("--dither", choices=DITHERS, default="none", help="dithering (default none)")
-    p.add_argument("--quantizer", choices=QUANTIZERS, default="mediancut",
-                   help="palette method (default mediancut)")
+    p.add_argument("--quantizer", choices=QUANTIZERS, default="mediancut", help="palette method (default mediancut)")
     p.add_argument("--seed", type=int, default=0, help="seed for kmeans quantizer")
-    p.add_argument("--macros", action="store_true",
-                   help="extract repeated runs into an R: macro section")
+    p.add_argument("--macros", action="store_true", help="extract repeated runs into an R: macro section")
     p.set_defaults(func=_cmd_encode)
 
     p = sub.add_parser("encode-anim", help="frames or animated image → animated .llmage")
@@ -252,9 +252,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--upscale", type=int, default=8)
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--frame", type=int, default=0, help="frame index (animated .llmage)")
-    p.add_argument("--animation", action="store_true",
-                   help="decode all frames to animated GIF/APNG/WebP")
+    p.add_argument("--animation", action="store_true", help="decode all frames to animated GIF/APNG/WebP")
     p.add_argument("--duration", type=int, default=100, help="frame duration in ms")
+    p.add_argument("--strict", action="store_true",
+                   help="raise on invalid .llmage instead of repairing")
     p.set_defaults(func=_cmd_decode)
 
     p = sub.add_parser("validate", help="check .llmage structure")

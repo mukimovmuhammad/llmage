@@ -96,7 +96,7 @@ How it works: resizes → quantizes colours → detects textured (`*`) vs
 smooth-gradient (`~`) areas via local variance → RLE-compresses rows
 (comma-separated runs are unambiguous for every decoder version).
 
-### `llmimg.decode(llmage_data, upscale=8, output_path="result.png", seed=None, frame=0) -> PIL.Image`
+### `llmimg.decode(llmage_data, upscale=8, output_path="result.png", seed=None, frame=0, strict=False) -> PIL.Image`
 
 Decodes `.llmage` text (or a path to a `.llmage` file) into a detailed image.
 
@@ -106,12 +106,13 @@ Decodes `.llmage` text (or a path to a `.llmage` file) into a detailed image.
   seed to get identical renders (`None` = random).
 - `frame` — frame index for animated documents (default `0`; negative indices
   count from the end).
+- `strict=True` — run `validate()` first and raise `LlmageParseError` on errors (warnings are allowed).
 - Returns `PIL.Image` — RGB, or RGBA when the palette uses alpha.
 
 `encode_animation(frames_or_gif, size=(64, 64), colors=16, ..., macros=False)`
 creates an animated shared-palette `.llmage` (`;`-separated frames), and
 `decode_animation(data, upscale=8, output_path=None, seed=None, duration=100,
-loop=0)` returns all frames and can save animated GIF, APNG (`-o out.png`) or
+loop=0, format=None, strict=False)` returns all frames and can save animated GIF, APNG (`-o out.png`) or
 WebP (lossless). `--upscale`, `--seed` work the same way.
 
 The parser is **fault-tolerant**: it repairs common LLM hallucinations —
@@ -266,9 +267,9 @@ llmimg/
 ├── img.llmage + img.png  # 512×512 sunset, human-readable multi-line example
 ├── examples/          # demo.py, generators/, gallery/ (cat, house, tree)
 ├── tests/             # pytest: API, artwork, format 1.1, CLI, web, MCP, editors
-├── docs/              # TECH_SPEC_RU, CLI, MCP, PUBLISHING, IDEAS
+├── docs/              # FORMAT_SPEC, TECH_SPEC_RU, CLI, MCP, PUBLISHING, IDEAS
 ├── web/README.md      # playground guide & HTTP API
-├── CHANGELOG.md / pyproject.toml / README.md
+├── CHANGELOG.md / pyproject.toml / README.md / README.ru
 ```
 
 ## Development
@@ -283,13 +284,13 @@ python -m pytest tests
 
 ### Roadmap & changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the release history (current: **0.2.0**).
-Done: encode/decode with `*`/`~` rendering, tolerant parser, `seed`, 17 prompt
-styles, artwork tests, multi-line `img.llmage`, `@llimage` skill, CLI +
-`validate()`/`normalize()`, `max_chars` budget, `compare()` (PSNR/SSIM),
-dithering, k-means++, JPEG/WebP benchmark, CI + PyPI publishing, format 1.1
-(materials, alpha, animation, macros).
-More ideas: [docs/IDEAS.md](docs/IDEAS.md).
+See [CHANGELOG.md](CHANGELOG.md) for release history (current: **0.2.0**; Russian:
+[README.ru](README.ru)). Shipped: `*`/`~` rendering, tolerant parser, `seed`,
+17 prompt styles, artwork tests, multi-line `img.llmage`, `@llimage` skill,
+CLI, `validate()`/`normalize()`, `max_chars`, `compare()` (PSNR/SSIM),
+dithering, k-means++, JPEG/WebP benchmark, CI + PyPI, format 1.1 (materials,
+alpha, animation, macros), web playground, MCP, VS Code, `decode(strict=True)`,
+fuzz tests, `docs/FORMAT_SPEC.md`. More ideas: [docs/IDEAS.md](docs/IDEAS.md).
 
 ---
 

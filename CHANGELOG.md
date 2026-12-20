@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — Unreleased
+## 0.2.0 — 2026-12-20
 
 ### Added
 
@@ -59,6 +59,25 @@
   (sections, palette/hex, runs, materials, macro defs/refs, separators,
   reversed-run errors), snippets, language configuration and
   `llmimg: Open web playground` command.
+- **Strict decoding** — `decode(..., strict=True)` and
+  `decode_animation(..., strict=True)` run `validate()` first and raise
+  `LlmageParseError` (listing errors, truncated after 5) when the document is
+  invalid; warnings remain allowed. New CLI flag `llmimg decode --strict`.
+  Default mode stays tolerant.
+- **Fuzz tests** — `tests/test_fuzz.py`: deterministic random/mutated
+  documents, validate/normalize stability, normalize round-trip pixel
+  equality, strict-mode consistency with `validate()`, error truncation and
+  the `--strict` CLI flag.
+- **Documentation** — `docs/FORMAT_SPEC.md` (format 1.1 EBNF, section
+  semantics, tolerant vs strict behaviour table, token cost table, worked
+  examples), Russian guide `README.ru`; README/CLI docs updated.
+- **Typing marker** — `llmimg/py.typed` shipped in the package
+  (`[tool.setuptools.package-data]`); `web/*` and `py.typed` are verified to be
+  present in the built wheel.
+- **Skill** — `.opencode/skills/llimage/SKILL.md` (and the installed global
+  copy) updated for 0.2.0 and format 1.1: materials, alpha, animation, macros,
+  `validate`/`normalize`, strict mode, CLI, playground and MCP; verified
+  examples kept.
 
 ## 0.1.3 — 2026-12-20
 

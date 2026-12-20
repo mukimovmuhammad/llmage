@@ -10,13 +10,10 @@ function setStatus(text, kind = "") {
   el.className = "status " + kind;
 }
 
-async function postJSON(path, body) {
-  const res = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  return res;
+function postJSON(path, body) {
+  const opts = { method: "POST", headers: { "Content-Type": "application/json" },
+                 body: JSON.stringify(body) };
+  return fetch(path, opts);
 }
 
 async function readError(res) {
@@ -28,32 +25,25 @@ async function readError(res) {
   }
 }
 
-function editorText() {
-  return $("editor").value.trim();
-}
+const editorText = () => $("editor").value.trim();
 
-function updateCount() {
+const updateCount = () => {
   const chars = $("editor").value.length;
   $("char-count").textContent = `${chars} chars · ~${Math.ceil(chars / 4)} tokens`;
-}
+};
 
 function optionalInt(id) {
   const raw = $(id).value.trim();
-  if (raw === "") return null;
-  const n = Number.parseInt(raw, 10);
+  const n = raw === "" ? NaN : Number.parseInt(raw, 10);
   return Number.isFinite(n) ? n : null;
 }
 
 function readInt(id, fallback, min = 0, max = 100000) {
   const n = optionalInt(id);
-  if (n === null) return fallback;
-  return Math.max(min, Math.min(max, n));
+  return n === null ? fallback : Math.max(min, Math.min(max, n));
 }
 
-/* ------------------------------------------------------------------ */
-/* Validation                                                          */
-/* ------------------------------------------------------------------ */
-
+/* Validation */
 let validateTimer = null;
 
 function scheduleValidate() {
@@ -71,13 +61,17 @@ function statChip(label, value) {
   return span;
 }
 
+function clearMessages() {
+  $("stats").replaceChildren();
+  $("errors").replaceChildren();
+  $("warnings").replaceChildren();
+}
+
 function renderReport(report) {
   const stats = $("stats");
   const errors = $("errors");
   const warnings = $("warnings");
-  stats.replaceChildren();
-  errors.replaceChildren();
-  warnings.replaceChildren();
+  clearMessages();
 
   if (report.width === null || report.width === undefined) {
     $("play-btn").disabled = true;
@@ -131,9 +125,7 @@ async function runValidate() {
   const text = editorText();
   if (!text) {
     setStatus("Paste some .llmage text to begin.", "muted");
-    $("stats").replaceChildren();
-    $("errors").replaceChildren();
-    $("warnings").replaceChildren();
+    clearMessages();
     $("play-btn").disabled = true;
     return null;
   }
@@ -148,22 +140,17 @@ async function runValidate() {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Decode / preview                                                    */
-/* ------------------------------------------------------------------ */
-
+/* Decode / preview */
 function showPreview(blob, label) {
   if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
   state.previewUrl = URL.createObjectURL(blob);
-  const img = $("preview");
+  const img = $("preview"), dl = $("download-link");
   img.src = state.previewUrl;
   img.classList.add("visible");
   $("preview-placeholder").style.display = "none";
-  const dl = $("download-link");
   dl.href = state.previewUrl;
   dl.classList.remove("disabled");
-  const ext = blob.type === "image/gif" ? "gif" : "png";
-  dl.download = "llmimg." + ext;
+  dl.download = "llmimg." + (blob.type === "image/gif" ? "gif" : "png");
   setStatus(label, "info");
 }
 
@@ -205,10 +192,7 @@ async function decodeText(animated = false) {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Normalize / encode                                                  */
-/* ------------------------------------------------------------------ */
-
+/* Normalize / encode */
 async function normalizeText() {
   const text = editorText();
   if (!text) return;
@@ -266,10 +250,7 @@ async function encodeFile() {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Examples & init                                                     */
-/* ------------------------------------------------------------------ */
-
+/* Examples & init */
 async function loadExample(id) {
   const res = await fetch("/api/examples");
   const items = await res.json();
@@ -301,21 +282,18 @@ async function initExamples() {
   }
 }
 
-function bind() {
-  $("editor").addEventListener("input", scheduleValidate);
-  $("validate-btn").addEventListener("click", () => runValidate());
-  $("normalize-btn").addEventListener("click", normalizeText);
-  $("decode-btn").addEventListener("click", () => decodeText(false));
-  $("play-btn").addEventListener("click", () => decodeText(true));
-  $("encode-btn").addEventListener("click", encodeFile);
-  $("file-input").addEventListener("change", () => {
+window.addEventListener("DOMContentLoaded", () => {
+  const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
+  on("editor", "input", scheduleValidate);
+  on("validate-btn", "click", () => runValidate());
+  on("normalize-btn", "click", normalizeText);
+  on("decode-btn", "click", () => decodeText(false));
+  on("play-btn", "click", () => decodeText(true));
+  on("encode-btn", "click", encodeFile);
+  on("file-input", "change", () => {
     const file = $("file-input").files[0];
     if (file) setStatus("Selected " + file.name + " — press Encode.", "muted");
   });
-}
-
-window.addEventListener("DOMContentLoaded", () => {
-  bind();
   updateCount();
   initExamples();
 });

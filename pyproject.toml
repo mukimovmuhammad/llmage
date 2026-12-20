@@ -41,4 +41,7 @@ Tracker = "https://github.com/mukimovmuhammad/llmage/issues"
 packages = ["llmimg"]
 
 [tool.setuptools.package-data]
-llmimg = ["web/*"]
+llmimg = ["web/*", "py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

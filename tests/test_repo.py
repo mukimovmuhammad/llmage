@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from pathlib import Path
+
+import llmimg
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -14,8 +17,10 @@ def test_pyproject_version_script_and_package_data():
     assert cfg["project"]["name"] == "llmimg"
     assert cfg["project"]["scripts"]["llmimg"] == "llmimg.cli:main"
     assert cfg["project"]["scripts"]["llmimg-mcp"] == "llmimg.mcp_server:main"
-    assert "web/*" in cfg["tool"]["setuptools"]["package-data"]["llmimg"]
+    data = cfg["tool"]["setuptools"]["package-data"]["llmimg"]
+    assert "web/*" in data and "py.typed" in data
     assert cfg["project"]["requires-python"] == ">=3.10"
+    assert (ROOT / "llmimg" / "py.typed").is_file()
 
 
 def test_version_is_consistent_everywhere():
@@ -57,3 +62,35 @@ def test_publishing_docs():
     for needle in ("Trusted Publishing", "publish.yml", "pypi", "git tag v0.2.0",
                    "TWINE_USERNAME", "pip download"):
         assert needle in text, needle
+
+
+def test_format_spec_examples_and_sections():
+    spec = (ROOT / "docs" / "FORMAT_SPEC.md").read_text(encoding="utf-8")
+    for needle in (
+        "version 1.1", "```ebnf", "document", "macro-ref", "Token cost",
+        "strict=True", "validate()", "S:16x16|P:",
+    ):
+        assert needle in spec, needle
+    examples = re.findall(r"^S:\d+x\d+\|P:[^\n]+$", spec, re.MULTILINE)
+    assert len(examples) >= 5
+    for text in examples:
+        report = llmimg.validate(text)
+        assert report.ok, (text[:60], report.errors)
+        image = llmimg.decode(text, upscale=1, output_path=None, seed=7)
+        assert image.size == (report.width, report.height)
+        assert report.frames == 1 or report.frames >= 2
+    assert any(llmimg.validate(t).frames >= 2 for t in examples)
+    assert any(llmimg.validate(t).materials for t in examples)
+    assert any(llmimg.validate(t).has_alpha for t in examples)
+    assert any(llmimg.validate(t).macros for t in examples)
+
+
+def test_russian_readme_and_skill_version():
+    ru = (ROOT / "README.ru").read_text(encoding="utf-8")
+    for needle in ("llmimg", "0.2.0", "llmimg web", "llmimg-mcp",
+                   "docs/FORMAT_SPEC.md", "strict=True", "README.md"):
+        assert needle in ru, needle
+    skill = (ROOT / ".opencode" / "skills" / "llimage" / "SKILL.md").read_text(
+        encoding="utf-8"
+    )
+    assert "0.2.0" in skill and "strict=True" in skill and "Format 1.1" in skill
